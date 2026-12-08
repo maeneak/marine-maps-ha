@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>marine-map-card dev</title>
+    <style>
+      body {
+        margin: 0;
+        padding: 16px;
+        background: #e9eef2;
+        font-family: Roboto, system-ui, sans-serif;
+      }
+      #host {
+        max-width: 1000px;
+        margin: 0 auto;
+      }
+    </style>
+  </head>
+  <body>
+    <!-- Local test page: simulated Home Assistant with a moving vessel and AIS targets.
+         ?dist=1 loads the built bundle instead of the source. ?heading=1 starts heading-up. -->
+    <div id="host"></div>
+    <script type="module" src="./mock.ts"></script>
+  </body>
+</html>

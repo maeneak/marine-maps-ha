@@ -1,0 +1,4 @@
+# Keep line endings as written, on every machine.
+* text=auto eol=lf
+# The built card is deployed as-is; never rewrite it.
+dist/*.js -text
