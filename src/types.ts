@@ -11,6 +11,8 @@ export interface HomeAssistant {
   states: Record<string, HassEntity>;
   config?: { latitude?: number; longitude?: number };
   themes?: { darkMode?: boolean };
+  /** The user's language and clock preference. */
+  locale?: { language?: string; time_format?: 'language' | 'system' | '12' | '24' };
   callWS<T>(msg: Record<string, unknown>): Promise<T>;
 }
 
@@ -116,8 +118,13 @@ export interface MarineMapCardConfig {
   default_zoom?: number;
   /** Fixed starting centre [lat, lon]; otherwise the followed entity or all entities. */
   center?: [number, number];
-  /** Card height in px (or any CSS length). Ignored in sections/panel layouts. */
+  /**
+   * Map height: pixels, or any CSS length such as `60vh`. In a sections dashboard a pixel height becomes
+   * whole grid rows and a CSS length keeps its size; a size set in the Layout tab wins. Ignored in panel views.
+   */
   height?: number | string;
+  /** Size in a sections dashboard, set by the Layout tab. */
+  grid_options?: { columns?: number | 'full'; rows?: number | 'auto'; [key: string]: unknown };
   track_width?: number;
   /** Minimum movement in metres before a new track point is recorded. */
   track_min_distance?: number;

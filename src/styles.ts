@@ -1,8 +1,10 @@
 import { css } from 'lit';
 
 export const cardStyles = css`
+  /* In a sections grid the card's wrappers are inline, so 100% here is the height of the grid cell. */
   :host {
     display: block;
+    height: 100%;
   }
   ha-card {
     height: 100%;
@@ -12,9 +14,11 @@ export const cardStyles = css`
   }
   .wrap {
     position: relative;
-    flex: 1 1 auto;
+    flex: none;
     height: var(--mm-height, 420px);
     min-height: 200px;
+    /* Lets the controls and panels below adapt to the size of the map, not of the window. */
+    container-type: size;
     /* Keep the map's stacking order from covering Home Assistant menus and dialogs. */
     isolation: isolate;
     --mm-surface: var(--card-background-color, #fff);
@@ -22,11 +26,13 @@ export const cardStyles = css`
     --mm-mute: var(--secondary-text-color, #5c6b76);
     --mm-accent: var(--primary-color, #03a9f4);
   }
-  :host([layout='grid']) .wrap {
+  /* A grid cell or panel sets the size: the map takes whatever the title leaves. */
+  .wrap.fill {
+    flex: 1 1 auto;
     height: auto;
+    min-height: 0;
   }
   :host([layout='panel']) .wrap {
-    height: 100%;
     min-height: 320px;
   }
   #map {
@@ -281,9 +287,12 @@ export const cardStyles = css`
     bottom: 8px;
     width: calc(100% - 16px);
     max-width: 440px;
+    max-height: calc(100% - 16px);
     box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
     padding: 8px 10px 10px 12px;
-    border-radius: var(--ha-card-border-radius, 12px);
+    border-radius: var(--ha-card-border-radius, var(--ha-border-radius-lg, 12px));
     background: var(--mm-surface);
     color: var(--mm-ink);
     box-shadow: 0 2px 10px rgba(0, 0, 0, 0.35);
@@ -328,7 +337,9 @@ export const cardStyles = css`
     display: flex;
     flex-wrap: wrap;
     gap: 6px 18px;
+    min-height: 0;
     margin-top: 4px;
+    overflow-y: auto;
   }
   .field {
     min-width: 0;
@@ -344,5 +355,54 @@ export const cardStyles = css`
   .field .v {
     font-variant-numeric: tabular-nums;
     overflow-wrap: anywhere;
+  }
+
+  .mm-marker:focus-visible {
+    outline: 2px solid var(--mm-accent);
+    outline-offset: 3px;
+  }
+
+  /* Small maps: a narrow column, or a short grid cell. */
+  @container (max-width: 420px) {
+    .layers {
+      left: 10px;
+      max-width: none;
+    }
+    .info-grid {
+      gap: 4px 14px;
+    }
+  }
+  @container (max-height: 360px) {
+    /* Buttons in rows, and the readings on one line that scrolls sideways, so the map stays visible. */
+    .tools.left,
+    .group {
+      flex-direction: row;
+      align-items: flex-start;
+    }
+    .group button {
+      border-bottom: none;
+      border-right: 1px solid var(--divider-color, rgba(0, 0, 0, 0.12));
+    }
+    .group button:last-child {
+      border-right: none;
+    }
+    .info {
+      padding: 4px 8px 6px 10px;
+    }
+    .info-head button {
+      width: 30px;
+      height: 30px;
+      padding: 6px;
+    }
+    .info-grid {
+      flex-wrap: nowrap;
+      margin-top: 0;
+      overflow-x: auto;
+      scrollbar-width: thin;
+      overflow-y: hidden;
+    }
+    .field {
+      flex: none;
+    }
   }
 `;

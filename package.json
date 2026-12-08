@@ -1,6 +1,6 @@
 {
   "name": "marine-map-card",
-  "version": "0.1.3",
+  "version": "0.1.4",
   "description": "Home Assistant Lovelace card: marine charts with vessel tracking, follow and tracks",
   "private": true,
   "type": "module",

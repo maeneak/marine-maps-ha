@@ -57,6 +57,7 @@ import {
   resolveLayer,
 } from './layers';
 import { ImageChart, TileChart, ZOOM_OFFSET, type ChartLayer, type ChartLayerOptions } from './map-layers';
+import { DEFAULT_HEIGHT, MIN_ROWS, cssHeight, fillsCell, gridRows, heightPx, type Rows } from './size';
 import { cardStyles } from './styles';
 import type { EntityConfig, HassEntity, HomeAssistant, LayerConfig, MarineMapCardConfig } from './types';
 import './editor';
@@ -76,7 +77,6 @@ const MIN_COURSE_DISTANCE_M = 10;
 const ROTATE_DEADBAND_DEG = 1.5;
 const DEFAULT_HOURS = 12;
 const DEFAULT_ZOOM = 13;
-const DEFAULT_HEIGHT = 420;
 const MAX_ZOOM = 19;
 // Only used when Home Assistant has no home location: the middle of Australia, whose charts are the default.
 const FALLBACK_CENTER: [number, number] = [-25, 134];
@@ -273,13 +273,25 @@ export class MarineMapCard extends LitElement {
     if (this._ready) this._rebuild();
   }
 
+  /** Height in masonry views, in units of 50 px. */
   getCardSize(): number {
-    const h = this._config?.height;
-    return Math.ceil((typeof h === 'number' ? h : DEFAULT_HEIGHT) / 50) + (this._config?.title ? 1 : 0);
+    return Math.ceil((heightPx(this._config?.height) ?? DEFAULT_HEIGHT) / 50) + (this._config?.title ? 1 : 0);
   }
 
-  getGridOptions(): Record<string, number | string> {
-    return { columns: 12, rows: 7, min_columns: 6, min_rows: 4 };
+  /** Size in a sections dashboard: the full section width, and rows from the height option. */
+  getGridOptions(): { columns: 'full'; rows: Rows; min_columns: number; min_rows: number } {
+    return {
+      columns: 'full',
+      rows: gridRows(this._config?.height, !!this._config?.title),
+      min_columns: 6,
+      min_rows: MIN_ROWS,
+    };
+  }
+
+  /** The map fills a cell its container sizes, or else takes its own height. */
+  private _fills(): boolean {
+    const rows = this._config?.grid_options?.rows ?? this.getGridOptions().rows;
+    return fillsCell(this.layout, rows);
   }
 
   connectedCallback(): void {
@@ -302,11 +314,10 @@ export class MarineMapCard extends LitElement {
   protected render(): TemplateResult | typeof nothing {
     const cfg = this._config;
     if (!cfg) return nothing;
-    const height = cfg.height ?? DEFAULT_HEIGHT;
-    const cssHeight = typeof height === 'number' ? `${height}px` : String(height);
+    const fill = this._fills();
     return html`
       <ha-card .header=${cfg.title}>
-        <div class="wrap" style="--mm-height:${cssHeight}">
+        <div class=${fill ? 'wrap fill' : 'wrap'} style=${fill ? '' : `--mm-height:${cssHeight(cfg.height)}`}>
           <div id="map"></div>
           ${this._error ? html`<div class="error">${this._error}</div>` : nothing}
           <div class="tools left">
@@ -443,7 +454,7 @@ export class MarineMapCard extends LitElement {
         fields.push(['Size', `${attrs.length} × ${attrs.beam} m`]);
       }
     }
-    if (item.posTime) fields.push(['Updated', new Date(item.posTime).toLocaleTimeString()]);
+    if (item.posTime) fields.push(['Updated', this._formatTime(item.posTime)]);
 
     const following = this._follow === item.key;
     return html`
@@ -464,6 +475,19 @@ export class MarineMapCard extends LitElement {
         </div>
       </div>
     `;
+  }
+
+  /** A time of day in the user's Home Assistant language and 12/24-hour setting. */
+  private _formatTime(time: number): string {
+    const locale = this._hass?.locale;
+    const format = locale?.time_format;
+    const hour12 = format === '12' ? true : format === '24' ? false : undefined;
+    const language = format === 'system' ? undefined : locale?.language;
+    try {
+      return new Date(time).toLocaleTimeString(language, { hour12 });
+    } catch {
+      return new Date(time).toLocaleTimeString();
+    }
   }
 
   protected updated(changed: PropertyValues): void {
@@ -857,8 +881,16 @@ export class MarineMapCard extends LitElement {
         label.className = 'mm-label';
         el.append(label);
       }
+      el.tabIndex = 0;
+      el.setAttribute('role', 'button');
       el.addEventListener('click', (ev) => {
         // Keep the tap from also reaching the chart underneath.
+        ev.stopPropagation();
+        this._selected = item.key;
+      });
+      el.addEventListener('keydown', (ev) => {
+        if (ev.key !== 'Enter' && ev.key !== ' ') return;
+        ev.preventDefault();
         ev.stopPropagation();
         this._selected = item.key;
       });
@@ -884,6 +916,7 @@ export class MarineMapCard extends LitElement {
     // textContent, never innerHTML: AIS vessel names come from whoever transmits them.
     const label = el.querySelector<HTMLElement>('.mm-label');
     if (label && label.textContent !== item.name) label.textContent = item.name;
+    if (el.getAttribute('aria-label') !== item.name) el.setAttribute('aria-label', item.name);
   }
 
   private _onRotate(): void {
@@ -1200,6 +1233,8 @@ if (!w.customCards.some((c) => c.type === 'marine-map-card')) {
     type: 'marine-map-card',
     name: 'Marine Map',
     description: 'Marine charts with vessel positions, follow mode, heading-up and tracks.',
+    // A live preview would start a WebGL map inside the card picker.
     preview: false,
+    documentationURL: 'https://github.com/maeneak/marine-maps-ha',
   });
 }

@@ -38181,9 +38181,31 @@ var Hj = class {
 			}
 		}, this.opts.before()));
 	}
-}, qj = o`
+}, qj = 8, Jj = 72;
+function Yj(e) {
+	if (typeof e == "number") return Number.isFinite(e) && e > 0 ? e : void 0;
+	let t = typeof e == "string" ? /^\s*(\d+(?:\.\d+)?)\s*(px)?\s*$/i.exec(e) : null;
+	return t ? Number(t[1]) : void 0;
+}
+function Xj(e) {
+	let t = Yj(e);
+	return t === void 0 ? typeof e == "string" && e.trim() ? e.trim() : "420px" : `${t}px`;
+}
+function Zj(e, t) {
+	let n = e === void 0 ? 420 : Yj(e);
+	if (n === void 0) return "auto";
+	let r = n + (t ? Jj : 0);
+	return Math.max(4, Math.ceil((r + qj) / 64));
+}
+function Qj(e, t) {
+	return e === "panel" || e === "grid" && typeof t == "number";
+}
+// src/styles.ts
+var $j = o`
+  /* In a sections grid the card's wrappers are inline, so 100% here is the height of the grid cell. */
   :host {
     display: block;
+    height: 100%;
   }
   ha-card {
     height: 100%;
@@ -38193,9 +38215,11 @@ var Hj = class {
   }
   .wrap {
     position: relative;
-    flex: 1 1 auto;
+    flex: none;
     height: var(--mm-height, 420px);
     min-height: 200px;
+    /* Lets the controls and panels below adapt to the size of the map, not of the window. */
+    container-type: size;
     /* Keep the map's stacking order from covering Home Assistant menus and dialogs. */
     isolation: isolate;
     --mm-surface: var(--card-background-color, #fff);
@@ -38203,11 +38227,13 @@ var Hj = class {
     --mm-mute: var(--secondary-text-color, #5c6b76);
     --mm-accent: var(--primary-color, #03a9f4);
   }
-  :host([layout='grid']) .wrap {
+  /* A grid cell or panel sets the size: the map takes whatever the title leaves. */
+  .wrap.fill {
+    flex: 1 1 auto;
     height: auto;
+    min-height: 0;
   }
   :host([layout='panel']) .wrap {
-    height: 100%;
     min-height: 320px;
   }
   #map {
@@ -38462,9 +38488,12 @@ var Hj = class {
     bottom: 8px;
     width: calc(100% - 16px);
     max-width: 440px;
+    max-height: calc(100% - 16px);
     box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
     padding: 8px 10px 10px 12px;
-    border-radius: var(--ha-card-border-radius, 12px);
+    border-radius: var(--ha-card-border-radius, var(--ha-border-radius-lg, 12px));
     background: var(--mm-surface);
     color: var(--mm-ink);
     box-shadow: 0 2px 10px rgba(0, 0, 0, 0.35);
@@ -38509,7 +38538,9 @@ var Hj = class {
     display: flex;
     flex-wrap: wrap;
     gap: 6px 18px;
+    min-height: 0;
     margin-top: 4px;
+    overflow-y: auto;
   }
   .field {
     min-width: 0;
@@ -38526,13 +38557,66 @@ var Hj = class {
     font-variant-numeric: tabular-nums;
     overflow-wrap: anywhere;
   }
-`, Jj = {
+
+  .mm-marker:focus-visible {
+    outline: 2px solid var(--mm-accent);
+    outline-offset: 3px;
+  }
+
+  /* Small maps: a narrow column, or a short grid cell. */
+  @container (max-width: 420px) {
+    .layers {
+      left: 10px;
+      max-width: none;
+    }
+    .info-grid {
+      gap: 4px 14px;
+    }
+  }
+  @container (max-height: 360px) {
+    /* Buttons in rows, and the readings on one line that scrolls sideways, so the map stays visible. */
+    .tools.left,
+    .group {
+      flex-direction: row;
+      align-items: flex-start;
+    }
+    .group button {
+      border-bottom: none;
+      border-right: 1px solid var(--divider-color, rgba(0, 0, 0, 0.12));
+    }
+    .group button:last-child {
+      border-right: none;
+    }
+    .info {
+      padding: 4px 8px 6px 10px;
+    }
+    .info-head button {
+      width: 30px;
+      height: 30px;
+      padding: 6px;
+    }
+    .info-grid {
+      flex-wrap: nowrap;
+      margin-top: 0;
+      overflow-x: auto;
+      scrollbar-width: thin;
+      overflow-y: hidden;
+    }
+    .field {
+      flex: none;
+    }
+  }
+`, eM = {
 	orientation: "north",
 	follow_resume: 0,
 	hours_to_show: 12,
 	default_zoom: 13,
-	height: 420
-}, Yj = {
+	track_width: 3,
+	show_info: !0,
+	show_layer_control: !0,
+	show_scale: !0,
+	click_info: !0
+}, tM = ["title", ...Object.keys(eM)], nM = {
 	title: "Title",
 	base_layer: "Base map",
 	charts: "Charts shown at start",
@@ -38542,12 +38626,20 @@ var Hj = class {
 	safety_depth: "Safety depth (m)",
 	orientation: "Orientation",
 	follow: "Follow",
-	follow_resume: "Resume following after a pan (s, 0 = never)",
+	follow_resume: "Resume following after a pan (s)",
 	hours_to_show: "Track history (hours)",
 	default_zoom: "Starting zoom",
-	height: "Height (px)",
+	size_display: "Size and display",
+	height: "Height",
+	show_info: "Info panel for the selected vessel",
+	show_layer_control: "Layers button",
+	show_scale: "Scale bar",
+	click_info: "Tap the chart for position and zone",
+	tracks: "Tracks",
+	track_width: "Track width (px)",
 	entity: "Entity",
 	name: "Name",
+	options: "Colour, marker and sensors",
 	color: "Colour (e.g. #e53935)",
 	icon: "Marker",
 	track: "Show track",
@@ -38557,23 +38649,27 @@ var Hj = class {
 	speed_entity: "Speed sensor",
 	latitude_entity: "Latitude sensor",
 	longitude_entity: "Longitude sensor"
-}, Xj = (e) => e.map(([e, t]) => ({
+}, rM = {
+	height: "Pixels, or a CSS size such as 60vh. Leave empty for 420 px, or for the Layout tab size in a sections dashboard. Changing it replaces a height set in the Layout tab.",
+	follow_resume: "0 keeps following paused until the crosshair is tapped.",
+	hours_to_show: "0 shows only the track recorded since the card opened."
+}, iM = (e) => e.map(([e, t]) => ({
 	value: e,
 	label: t
-})), Zj = (e) => Xj(Object.entries(e).map(([e, t]) => [e, t.name ?? e]));
-function Qj(e) {
+})), aM = (e) => iM(Object.entries(e).map(([e, t]) => [e, t.name ?? e]));
+function oM(e) {
 	if (typeof e == "string") return kj[e] ? e : void 0;
 	let t = Object.keys(e).filter((e) => e !== "preset" && e !== "visible");
 	return e.preset && kj[e.preset] && t.length === 0 ? e.preset : void 0;
 }
-function $j(e) {
+function sM(e) {
 	let t = {};
 	for (let [n, r] of Object.entries(e)) r != null && r !== "" && (t[n] = r);
 	return t;
 }
-var eM = class extends je {
+var cM = class extends je {
 	constructor(...e) {
-		super(...e), this._label = (e) => Yj[e.name] ?? e.name;
+		super(...e), this._label = (e) => nM[e.name] ?? e.name, this._helper = (e) => rM[e.name];
 	}
 	static {
 		this.properties = {
@@ -38593,7 +38689,9 @@ var eM = class extends je {
       display: flex;
       align-items: flex-start;
       gap: 4px;
-      margin-bottom: 8px;
+      margin-bottom: 12px;
+      padding-bottom: 12px;
+      border-bottom: 1px solid var(--divider-color);
     }
     .row ha-form {
       flex: 1;
@@ -38653,26 +38751,26 @@ var eM = class extends je {
 				name: "base_layer",
 				selector: { select: {
 					mode: "dropdown",
-					options: Zj(Oj)
+					options: aM(Oj)
 				} }
 			},
 			{
 				name: "charts",
 				selector: { select: {
 					multiple: !0,
-					options: Zj(kj)
+					options: aM(kj)
 				} }
 			},
 			{
 				name: "chart_options",
 				type: "expandable",
-				title: Yj.chart_options,
+				title: nM.chart_options,
 				schema: [
 					{
 						name: "scheme",
 						selector: { select: {
 							mode: "dropdown",
-							options: Xj([
+							options: iM([
 								["day", "Day"],
 								["dusk", "Dusk"],
 								["night", "Night"],
@@ -38684,7 +38782,7 @@ var eM = class extends je {
 						name: "detail",
 						selector: { select: {
 							mode: "dropdown",
-							options: Xj([
+							options: iM([
 								["base", "Base"],
 								["standard", "Standard"],
 								["all", "All"]
@@ -38716,15 +38814,7 @@ var eM = class extends je {
 						name: "orientation",
 						selector: { select: {
 							mode: "dropdown",
-							options: Xj([["north", "North up"], ["heading", "Heading up"]])
-						} }
-					},
-					{
-						name: "hours_to_show",
-						selector: { number: {
-							min: 0,
-							max: 168,
-							mode: "box"
+							options: iM([["north", "North up"], ["heading", "Heading up"]])
 						} }
 					},
 					{
@@ -38732,14 +38822,6 @@ var eM = class extends je {
 						selector: { number: {
 							min: 2,
 							max: 19,
-							mode: "box"
-						} }
-					},
-					{
-						name: "height",
-						selector: { number: {
-							min: 150,
-							max: 2e3,
 							mode: "box"
 						} }
 					},
@@ -38752,11 +38834,64 @@ var eM = class extends je {
 						} }
 					}
 				]
+			},
+			{
+				name: "size_display",
+				type: "expandable",
+				flatten: !0,
+				title: nM.size_display,
+				schema: [
+					{
+						name: "height",
+						selector: { text: {} }
+					},
+					{
+						name: "show_info",
+						selector: { boolean: {} }
+					},
+					{
+						name: "show_layer_control",
+						selector: { boolean: {} }
+					},
+					{
+						name: "show_scale",
+						selector: { boolean: {} }
+					},
+					{
+						name: "click_info",
+						selector: { boolean: {} }
+					}
+				]
+			},
+			{
+				name: "tracks",
+				type: "expandable",
+				flatten: !0,
+				title: nM.tracks,
+				schema: [{
+					type: "grid",
+					name: "",
+					schema: [{
+						name: "hours_to_show",
+						selector: { number: {
+							min: 0,
+							max: 168,
+							mode: "box"
+						} }
+					}, {
+						name: "track_width",
+						selector: { number: {
+							min: 1,
+							max: 12,
+							mode: "box"
+						} }
+					}]
+				}]
 			}
 		];
 	}
 	_generalData() {
-		let e = this._config, t = (e.chart_layers ?? jj).filter((e) => typeof e == "string" || e.visible !== !1).map(Qj).filter((e) => !!e);
+		let e = this._config, t = (e.chart_layers ?? jj).filter((e) => typeof e == "string" || e.visible !== !1).map(oM).filter((e) => !!e);
 		return {
 			title: e.title,
 			base_layer: typeof e.base_layer == "string" ? e.base_layer : e.base_layer ? void 0 : "ocean",
@@ -38768,111 +38903,107 @@ var eM = class extends je {
 				...e.chart_options
 			},
 			follow: uj(e.follow, this._entities) ?? "none",
-			orientation: e.orientation ?? Jj.orientation,
-			hours_to_show: e.hours_to_show ?? Jj.hours_to_show,
-			default_zoom: e.default_zoom ?? Jj.default_zoom,
-			height: typeof e.height == "number" ? e.height : e.height ? void 0 : Jj.height,
-			follow_resume: e.follow_resume ?? Jj.follow_resume
+			...Object.fromEntries(Object.entries(eM).map(([t, n]) => [t, e[t] ?? n])),
+			height: e.height === void 0 ? "" : String(e.height)
 		};
 	}
 	_generalChanged(e) {
 		e.stopPropagation();
 		let t = this._config, n = { ...e.detail.value }, r = { ...t };
-		for (let e of [
-			"title",
-			"orientation",
-			"hours_to_show",
-			"default_zoom",
-			"follow_resume"
-		]) r[e] = n[e];
-		n.base_layer !== void 0 && (r.base_layer = n.base_layer), n.height !== void 0 && (r.height = n.height);
-		let i = n.follow === "none" ? void 0 : n.follow;
-		r.follow = i;
-		let a = lj(this._entities, this.hass?.states ?? {}).some((e) => e.value === i && !e.listed);
-		i && a && (r.entities = [...this._entities, i]);
-		let o = n.charts ?? [], s = t.chart_layers ?? jj, c = s.filter((e) => !Qj(e)), l = s.map(Qj), u = [...Object.keys(kj).filter((e) => o.includes(e) || l.includes(e)).map((e) => o.includes(e) ? e : {
+		for (let e of tM) r[e] = n[e];
+		n.base_layer !== void 0 && (r.base_layer = n.base_layer);
+		let i = typeof n.height == "string" ? n.height.trim() : "", a = i ? Yj(i) ?? i : void 0;
+		if (a !== t.height && t.grid_options?.rows !== void 0) {
+			let { rows: e, ...n } = t.grid_options;
+			r.grid_options = Object.keys(n).length ? n : void 0;
+		}
+		r.height = a;
+		let o = n.follow === "none" ? void 0 : n.follow;
+		r.follow = o;
+		let s = lj(this._entities, this.hass?.states ?? {}).some((e) => e.value === o && !e.listed);
+		o && s && (r.entities = [...this._entities, o]);
+		let c = n.charts ?? [], l = t.chart_layers ?? jj, u = l.filter((e) => !oM(e)), d = l.map(oM), f = [...Object.keys(kj).filter((e) => c.includes(e) || d.includes(e)).map((e) => c.includes(e) ? e : {
 			preset: e,
 			visible: !1
-		}), ...c];
-		r.chart_layers = JSON.stringify(u) === JSON.stringify(jj) ? void 0 : u;
-		let d = $j({ ...n.chart_options });
-		d.scheme === "day" && delete d.scheme, d.detail === "all" && delete d.detail, d.safety_depth === 10 && delete d.safety_depth, r.chart_options = Object.keys(d).length ? d : void 0, r.base_layer === "ocean" && delete r.base_layer;
-		for (let [e, t] of Object.entries(Jj)) r[e] === t && delete r[e];
-		this._emit($j(r));
+		}), ...u];
+		r.chart_layers = JSON.stringify(f) === JSON.stringify(jj) ? void 0 : f;
+		let p = sM({ ...n.chart_options });
+		p.scheme === "day" && delete p.scheme, p.detail === "all" && delete p.detail, p.safety_depth === 10 && delete p.safety_depth, r.chart_options = Object.keys(p).length ? p : void 0, r.base_layer === "ocean" && delete r.base_layer;
+		for (let [e, t] of Object.entries(eM)) r[e] === t && delete r[e];
+		this._emit(sM(r));
 	}
-	_entitySchema(e, t) {
-		let n = !!e.entity?.includes("*"), r = { entity: { domain: "sensor" } };
+	_entitySchema(e) {
+		let t = !!e.entity?.includes("*"), n = { entity: { domain: "sensor" } };
 		return [{
-			type: "expandable",
+			type: "grid",
 			name: "",
+			schema: [{
+				name: "entity",
+				selector: t ? { text: {} } : { entity: {} }
+			}, {
+				name: "name",
+				selector: { text: {} }
+			}]
+		}, {
+			type: "expandable",
+			name: "options",
 			flatten: !0,
-			title: e.name || e.entity || e.latitude_entity || `Entity ${t + 1}`,
-			schema: [
-				{
-					name: "entity",
-					selector: n ? { text: {} } : { entity: {} }
-				},
-				{
-					name: "name",
-					selector: { text: {} }
-				},
-				{
-					type: "grid",
-					name: "",
-					schema: [
-						{
-							name: "color",
-							selector: { text: {} }
-						},
-						{
-							name: "icon",
-							selector: { select: {
-								mode: "dropdown",
-								options: Xj([
-									["auto", "Automatic"],
-									["vessel", "Vessel"],
-									["dot", "Dot"]
-								])
-							} }
-						},
-						{
-							name: "track",
-							selector: { boolean: {} }
-						},
-						{
-							name: "label",
-							selector: { boolean: {} }
-						}
-					]
-				},
-				...n ? [] : [
+			title: nM.options,
+			schema: [{
+				type: "grid",
+				name: "",
+				schema: [
 					{
-						name: "heading_entity",
-						selector: r
+						name: "color",
+						selector: { text: {} }
 					},
 					{
-						name: "course_entity",
-						selector: r
+						name: "icon",
+						selector: { select: {
+							mode: "dropdown",
+							options: iM([
+								["auto", "Automatic"],
+								["vessel", "Vessel"],
+								["dot", "Dot"]
+							])
+						} }
 					},
 					{
-						name: "speed_entity",
-						selector: r
+						name: "track",
+						selector: { boolean: {} }
 					},
 					{
-						name: "latitude_entity",
-						selector: r
-					},
-					{
-						name: "longitude_entity",
-						selector: r
+						name: "label",
+						selector: { boolean: {} }
 					}
 				]
-			]
+			}, ...t ? [] : [
+				{
+					name: "heading_entity",
+					selector: n
+				},
+				{
+					name: "course_entity",
+					selector: n
+				},
+				{
+					name: "speed_entity",
+					selector: n
+				},
+				{
+					name: "latitude_entity",
+					selector: n
+				},
+				{
+					name: "longitude_entity",
+					selector: n
+				}
+			]]
 		}];
 	}
 	_entityChanged(e, t) {
 		t.stopPropagation();
-		let n = $j({ ...t.detail.value }), r = !!n.entity?.includes("*");
+		let n = sM({ ...t.detail.value }), r = !!n.entity?.includes("*");
 		n.icon === "auto" && delete n.icon, n.track === !r && delete n.track, n.label === !r && delete n.label;
 		let i = [...this._entities];
 		!n.entity && !n.latitude_entity ? i.splice(e, 1) : i[e] = Object.keys(n).length === 1 && n.entity && !r ? n.entity : n, this._emit({
@@ -38912,6 +39043,7 @@ var eM = class extends je {
         .data=${this._generalData()}
         .schema=${this._generalSchema()}
         .computeLabel=${this._label}
+        .computeHelper=${this._helper}
         @value-changed=${this._generalChanged}
       ></ha-form>
 
@@ -38928,8 +39060,9 @@ var eM = class extends je {
             <ha-form
               .hass=${this.hass}
               .data=${i}
-              .schema=${this._entitySchema(n, t)}
+              .schema=${this._entitySchema(n)}
               .computeLabel=${this._label}
+              .computeHelper=${(e) => e.name === "name" ? r ? "Names the group in the layer menu." : "Shown on the map and in the info panel." : void 0}
               @value-changed=${(e) => this._entityChanged(t, e)}
             ></ha-form>
             <ha-icon-button .label=${"Remove"} @click=${() => this._remove(t)}>
@@ -38958,9 +39091,9 @@ var eM = class extends je {
     `;
 	}
 };
-customElements.get("marine-map-card-editor") || customElements.define("marine-map-card-editor", eM);
+customElements.get("marine-map-card-editor") || customElements.define("marine-map-card-editor", cM);
 // src/marine-map-card.ts
-var tM = [
+var lM = [
 	"#e53935",
 	"#1e88e5",
 	"#43a047",
@@ -38969,22 +39102,22 @@ var tM = [
 	"#00acc1",
 	"#6d4c41",
 	"#3949ab"
-], nM = "#455a64", rM = /^[#\w(),.\s%-]+$/, iM = ["true_heading", "heading"], aM = [
+], uM = "#455a64", dM = /^[#\w(),.\s%-]+$/, fM = ["true_heading", "heading"], pM = [
 	"course",
 	"cog",
 	"course_over_ground"
-], oM = [
+], mM = [
 	"speed",
 	"sog",
 	"speed_over_ground"
-], sM = [
+], hM = [
 	"mmsi",
 	"callsign",
 	"ship_type",
 	"nav_status",
 	"destination"
-], cM = .5, lM = 10, uM = 1.5, dM = 12, fM = 13, pM = 420, mM = 19, hM = [-25, 134], gM = "mm-tracks", _M = "mm-tracks-casing";
-function vM(e, t) {
+], gM = .5, _M = 10, vM = 1.5, yM = 12, bM = 13, xM = 19, SM = [-25, 134], CM = "mm-tracks", wM = "mm-tracks-casing";
+function TM(e, t) {
 	if (!e || typeof e != "string" && typeof e != "object") throw Error(`Entity ${t + 1} is not valid`);
 	let n = typeof e == "string" ? { entity: e } : { ...e }, r = !!(n.latitude_entity || n.longitude_entity);
 	if (r && !(n.latitude_entity && n.longitude_entity)) throw Error(`Entity ${t + 1}: set both latitude_entity and longitude_entity`);
@@ -39000,22 +39133,22 @@ function vM(e, t) {
 		exclude: [].concat(n.exclude ?? []).map(tj)
 	};
 }
-function yM(e, t) {
-	return e && rM.test(e) ? e : t;
+function EM(e, t) {
+	return e && dM.test(e) ? e : t;
 }
-function bM(e) {
+function DM(e) {
 	if (e === "mmsi") return "MMSI";
 	let t = e.replace(/_/g, " ");
 	return t.charAt(0).toUpperCase() + t.slice(1);
 }
-function xM(e, t) {
+function OM(e, t) {
 	return `<svg viewBox="0 0 24 24">${e === "vessel" ? `<path d="M12 1.5c3.2 3.9 5 8 5 12.6V21a1.5 1.5 0 0 1-1.5 1.5h-7A1.5 1.5 0 0 1 7 21v-6.9c0-4.6 1.8-8.7 5-12.6z" fill="${t}" stroke="#fff" stroke-width="1.5" stroke-linejoin="round"/>` : `<circle cx="12" cy="12" r="7" fill="${t}" stroke="#fff" stroke-width="2"/>`}</svg>`;
 }
-var SM = !1;
-function CM() {
-	SM || (SM = !0, MA(URL.createObjectURL(new Blob([PA], { type: "text/javascript" }))));
+var kM = !1;
+function AM() {
+	kM || (kM = !0, MA(URL.createObjectURL(new Blob([PA], { type: "text/javascript" }))));
 }
-var wM = class extends je {
+var jM = class extends je {
 	static {
 		this.properties = {
 			layout: {
@@ -39033,7 +39166,7 @@ var wM = class extends je {
 		};
 	}
 	static {
-		this.styles = [a(NA), qj];
+		this.styles = [a(NA), $j];
 	}
 	constructor() {
 		super(), this._configJson = "", this._specs = [], this._items = /* @__PURE__ */ new Map(), this._itemsDirty = !0, this._lastResolve = 0, this._generation = 0, this._ready = !1, this._bases = [], this._overlays = [], this._tracksOn = !0, this._hiddenGroups = /* @__PURE__ */ new Set(), this._tracksDirty = !1, this._darkMode = !1, this._viewReady = !1, this._historyQueue = /* @__PURE__ */ new Set(), this._selected = null, this._follow = null, this._headingUp = !1, this._busy = !1, this._layersOpen = !1, this._layerState = 0;
@@ -39060,22 +39193,25 @@ var wM = class extends je {
 		if (!e || typeof e != "object") throw Error("Invalid configuration");
 		let t = e.entities ?? [];
 		if (!Array.isArray(t)) throw Error("\"entities\" must be a list");
-		let n = t.map(vM);
+		let n = t.map(TM);
 		e.base_layer !== void 0 && Mj(e.base_layer), (e.base_layers ?? []).forEach(Mj), (e.chart_layers ?? []).forEach(Mj);
 		let r = JSON.stringify(e);
 		r !== this._configJson && (this._configJson = r, this._config = e, this._specs = n, this._follow = this._defaultFollow(), this._selected = this._follow, this._headingUp = e.orientation === "heading", this._tracksOn = !0, this._hiddenGroups.clear(), this._ready && this._rebuild());
 	}
 	getCardSize() {
-		let e = this._config?.height;
-		return Math.ceil((typeof e == "number" ? e : pM) / 50) + +!!this._config?.title;
+		return Math.ceil((Yj(this._config?.height) ?? 420) / 50) + +!!this._config?.title;
 	}
 	getGridOptions() {
 		return {
-			columns: 12,
-			rows: 7,
+			columns: "full",
+			rows: Zj(this._config?.height, !!this._config?.title),
 			min_columns: 6,
 			min_rows: 4
 		};
+	}
+	_fills() {
+		let e = this._config?.grid_options?.rows ?? this.getGridOptions().rows;
+		return Qj(this.layout, e);
 	}
 	connectedCallback() {
 		super.connectedCallback(), this.hasUpdated && !this._map && this._config && (this._error = void 0, this._initMap());
@@ -39086,10 +39222,10 @@ var wM = class extends je {
 	render() {
 		let e = this._config;
 		if (!e) return j;
-		let t = e.height ?? pM, n = typeof t == "number" ? `${t}px` : String(t);
+		let t = this._fills();
 		return me`
       <ha-card .header=${e.title}>
-        <div class="wrap" style="--mm-height:${n}">
+        <div class=${t ? "wrap fill" : "wrap"} style=${t ? "" : `--mm-height:${Xj(e.height)}`}>
           <div id="map"></div>
           ${this._error ? me`<div class="error">${this._error}</div>` : j}
           <div class="tools left">
@@ -39194,13 +39330,13 @@ var wM = class extends je {
 		n && n !== e && n.pos && e.pos && t.push([`From ${n.name}`, `${ej(WA(n.pos, e.pos))} · ${$A(GA(n.pos, e.pos))}`]);
 		let r = e.cfg.entity ? this._hass?.states[e.cfg.entity]?.attributes : void 0;
 		if (r) {
-			for (let n of e.cfg.attributes ?? sM) {
+			for (let n of e.cfg.attributes ?? hM) {
 				let e = r[n];
-				e != null && e !== "" && t.push([bM(n), String(e)]);
+				e != null && e !== "" && t.push([DM(n), String(e)]);
 			}
 			!e.cfg.attributes && KA(r.length) !== void 0 && KA(r.beam) !== void 0 && t.push(["Size", `${r.length} × ${r.beam} m`]);
 		}
-		e.posTime && t.push(["Updated", new Date(e.posTime).toLocaleTimeString()]);
+		e.posTime && t.push(["Updated", this._formatTime(e.posTime)]);
 		let i = this._follow === e.key;
 		return me`
       <div class="info">
@@ -39217,6 +39353,14 @@ var wM = class extends je {
       </div>
     `;
 	}
+	_formatTime(e) {
+		let t = this._hass?.locale, n = t?.time_format, r = n === "12" || n !== "24" && void 0, i = n === "system" ? void 0 : t?.language;
+		try {
+			return new Date(e).toLocaleTimeString(i, { hour12: r });
+		} catch {
+			return new Date(e).toLocaleTimeString();
+		}
+	}
 	updated(e) {
 		!this._map && !this._error && this._config && this.isConnected && this._initMap();
 		let t = this.renderRoot.querySelector(".wrap"), n = this.renderRoot.querySelector(".info");
@@ -39228,8 +39372,8 @@ var wM = class extends je {
 	_initMap() {
 		let e = this.renderRoot.querySelector("#map"), t = this._config;
 		if (!e || !t || this._map) return;
-		CM();
-		let n = this._hass?.config, r = t.center ?? (n?.latitude === void 0 ? hM : [n.latitude, n.longitude ?? 0]), i;
+		AM();
+		let n = this._hass?.config, r = t.center ?? (n?.latitude === void 0 ? SM : [n.latitude, n.longitude ?? 0]), i;
 		try {
 			i = new cA({
 				container: e,
@@ -39243,9 +39387,9 @@ var wM = class extends je {
 					}]
 				},
 				center: [r[1], r[0]],
-				zoom: (t.default_zoom ?? fM) - 1,
+				zoom: (t.default_zoom ?? bM) - 1,
 				minZoom: 1,
-				maxZoom: mM - 1,
+				maxZoom: xM - 1,
 				attributionControl: !1,
 				maxPitch: 0,
 				dragRotate: !1,
@@ -39281,8 +39425,8 @@ var wM = class extends je {
 		for (let e of this._items.values()) this._destroyItem(e);
 		this._items.clear(), this._historyQueue.clear(), this._itemsDirty = !0, this._popup?.remove();
 		for (let e of [...this._bases, ...this._overlays]) e.remove();
-		for (let t of [gM, _M]) e.getLayer(t) && e.removeLayer(t);
-		e.getSource(gM) && e.removeSource(gM), this._scale && e.removeControl(this._scale), this._scale = void 0, e.addSource(gM, {
+		for (let t of [CM, wM]) e.getLayer(t) && e.removeLayer(t);
+		e.getSource(CM) && e.removeSource(CM), this._scale && e.removeControl(this._scale), this._scale = void 0, e.addSource(CM, {
 			type: "geojson",
 			data: {
 				type: "FeatureCollection",
@@ -39291,9 +39435,9 @@ var wM = class extends je {
 		});
 		let n = t.track_width ?? 3, r = this._tracksOn ? "visible" : "none";
 		e.addLayer({
-			id: _M,
+			id: wM,
 			type: "line",
-			source: gM,
+			source: CM,
 			layout: {
 				"line-join": "round",
 				"line-cap": "round",
@@ -39305,9 +39449,9 @@ var wM = class extends je {
 				"line-opacity": .55
 			}
 		}), e.addLayer({
-			id: gM,
+			id: CM,
 			type: "line",
-			source: gM,
+			source: CM,
 			layout: {
 				"line-join": "round",
 				"line-cap": "round",
@@ -39327,7 +39471,7 @@ var wM = class extends je {
 		let o = (t.chart_layers ?? jj).map(Mj), s = [], c = (n, r, i) => {
 			let a = {
 				visible: i,
-				before: () => s.slice(s.findIndex((e) => e.id === r) + 1).find((t) => e.getLayer(t.id))?.id ?? _M,
+				before: () => s.slice(s.findIndex((e) => e.id === r) + 1).find((t) => e.getLayer(t.id))?.id ?? wM,
 				displayParams: () => Rj(t.chart_options ?? {}, this._darkMode)
 			}, o = Nj(n) ? new Kj(e, r, n, a) : new Hj(e, r, n, a);
 			return s.push(o), o;
@@ -39348,7 +39492,7 @@ var wM = class extends je {
 	}
 	_setTracks(e) {
 		this._tracksOn = e;
-		for (let t of [gM, _M]) this._map?.getLayer(t) && this._map.setLayoutProperty(t, "visibility", e ? "visible" : "none");
+		for (let t of [CM, wM]) this._map?.getLayer(t) && this._map.setLayoutProperty(t, "visibility", e ? "visible" : "none");
 		this._layerState++;
 	}
 	_setGroup(e, t) {
@@ -39385,7 +39529,7 @@ var wM = class extends je {
 				key: e,
 				spec: n,
 				cfg: r,
-				color: yM(r.color, n.wildcard ? nM : tM[n.index % tM.length]),
+				color: EM(r.color, n.wildcard ? uM : lM[n.index % lM.length]),
 				size: Math.min(64, Math.max(10, r.size ?? (n.wildcard ? 20 : 28))),
 				watch: [
 					r.entity,
@@ -39434,10 +39578,10 @@ var wM = class extends je {
 		if (e.name = r.name ?? a.friendly_name ?? r.entity ?? e.key, r.speed_entity) {
 			let t = n.states[r.speed_entity];
 			e.speedKn = XA(KA(t?.state), t?.attributes.unit_of_measurement ?? r.speed_unit);
-		} else e.speedKn = XA((r.speed_attribute ? [r.speed_attribute] : oM).map((e) => KA(a[e])).find((e) => e !== void 0), r.speed_unit);
+		} else e.speedKn = XA((r.speed_attribute ? [r.speed_attribute] : mM).map((e) => KA(a[e])).find((e) => e !== void 0), r.speed_unit);
 		let o = (e) => e.map((e) => JA(a[e])).find((e) => e !== void 0);
-		e.hdg = r.heading_entity ? JA(n.states[r.heading_entity]?.state) : o(r.heading_attribute ? [r.heading_attribute] : iM);
-		let s = r.course_entity ? JA(n.states[r.course_entity]?.state) : o(aM), c, l;
+		e.hdg = r.heading_entity ? JA(n.states[r.heading_entity]?.state) : o(r.heading_attribute ? [r.heading_attribute] : fM);
+		let s = r.course_entity ? JA(n.states[r.course_entity]?.state) : o(pM), c, l;
 		if (r.latitude_entity && r.longitude_entity) {
 			let i = n.states[r.latitude_entity], a = n.states[r.longitude_entity];
 			c = qA(i?.state, a?.state), i && a && (l = Math.max(Date.parse(i.last_updated), Date.parse(a.last_updated))), c && e.pos && (c.lat !== e.pos.lat || c.lon !== e.pos.lon) && !t && (e.pairTimer ||= window.setTimeout(() => {
@@ -39446,7 +39590,7 @@ var wM = class extends je {
 		} else i && (c = qA(a.latitude, a.longitude), l = Date.parse(i.last_updated));
 		let u = !!c && (!e.pos || c.lat !== e.pos.lat || c.lon !== e.pos.lon);
 		e.pos = c, e.posTime = c ? l : void 0, u && c && this._tracked(e) && this._appendTrack(e, c, l || Date.now()), e.cog = s ?? e.derivedCourse;
-		let d = e.speedKn === void 0 || e.speedKn >= cM;
+		let d = e.speedKn === void 0 || e.speedKn >= gM;
 		e.heading = e.hdg ?? (d ? e.cog : e.heading), this._renderMarker(e);
 	}
 	_renderMarker(e) {
@@ -39464,19 +39608,21 @@ var wM = class extends je {
 				let e = document.createElement("span");
 				e.className = "mm-label", n.append(e);
 			}
-			n.addEventListener("click", (t) => {
+			n.tabIndex = 0, n.setAttribute("role", "button"), n.addEventListener("click", (t) => {
 				t.stopPropagation(), this._selected = e.key;
+			}), n.addEventListener("keydown", (t) => {
+				(t.key === "Enter" || t.key === " ") && (t.preventDefault(), t.stopPropagation(), this._selected = e.key);
 			}), e.el = n, e.shape = void 0, e.marker = new bA({
 				element: n,
 				anchor: "center"
 			}).setLngLat([e.pos.lon, e.pos.lat]).addTo(t);
 		} else e.marker.setLngLat([e.pos.lon, e.pos.lat]);
 		let n = e.el, r = n.firstElementChild, i = e.cfg.icon ?? "auto", a = i === "vessel" || i === "auto" && e.heading !== void 0 ? "vessel" : "dot";
-		a !== e.shape && (e.shape = a, r.innerHTML = xM(a, e.color)), r.style.transform = `rotate(${Math.round((e.heading ?? 0) - t.getBearing())}deg)`;
+		a !== e.shape && (e.shape = a, r.innerHTML = OM(a, e.color)), r.style.transform = `rotate(${Math.round((e.heading ?? 0) - t.getBearing())}deg)`;
 		let o = this._selected === e.key;
 		n.classList.toggle("selected", o), n.style.zIndex = o ? "3" : e.spec.wildcard ? "1" : "2";
 		let s = n.querySelector(".mm-label");
-		s && s.textContent !== e.name && (s.textContent = e.name);
+		s && s.textContent !== e.name && (s.textContent = e.name), n.getAttribute("aria-label") !== e.name && n.setAttribute("aria-label", e.name);
 	}
 	_onRotate() {
 		let e = this._map;
@@ -39496,14 +39642,14 @@ var wM = class extends je {
 		return Math.max(100, this._config?.max_track_points ?? 5e3);
 	}
 	_hours() {
-		return Math.max(0, this._config?.hours_to_show ?? dM);
+		return Math.max(0, this._config?.hours_to_show ?? yM);
 	}
 	_appendTrack(e, t, n) {
 		let r = e.track[e.track.length - 1];
 		if (r) {
 			let n = WA(r, t);
 			if (n < this._minDistance()) return;
-			n >= lM && (e.derivedCourse = GA(r, t));
+			n >= _M && (e.derivedCourse = GA(r, t));
 		}
 		e.track.push({
 			lat: t.lat,
@@ -39515,11 +39661,11 @@ var wM = class extends je {
 	}
 	_flushTracks() {
 		this._tracksDirty = !1;
-		let e = this._map?.getSource(gM);
+		let e = this._map?.getSource(CM);
 		if (!e) return;
 		let t = [...this._items.values()].filter((e) => e.track.length >= 2).map((e) => ({
 			type: "Feature",
-			properties: { color: yM(e.cfg.track_color, e.color) },
+			properties: { color: EM(e.cfg.track_color, e.color) },
 			geometry: {
 				type: "LineString",
 				coordinates: e.track.map((e) => [e.lon, e.lat])
@@ -39553,7 +39699,7 @@ var wM = class extends je {
 				let n = t[t.length - 1].t, r = e.track.filter((e) => e.t > n);
 				if (e.track = hj(mj(t.concat(r), this._minDistance()), this._maxPoints()), this._tracksDirty = !0, e.derivedCourse === void 0 && e.track.length >= 2) {
 					let [t, n] = e.track.slice(-2);
-					WA(t, n) >= lM && (e.derivedCourse = GA(t, n));
+					WA(t, n) >= _M && (e.derivedCourse = GA(t, n));
 				}
 				this._updateItem(e, !0);
 			}
@@ -39585,7 +39731,7 @@ var wM = class extends je {
 		let r = this._follow ? this._items.get(this._follow) : void 0;
 		r?.pos ? (e.jumpTo({
 			center: [r.pos.lon, r.pos.lat],
-			zoom: (t.default_zoom ?? fM) - 1
+			zoom: (t.default_zoom ?? bM) - 1
 		}), this._viewReady = !0) : this._fitAll(!1) && (this._viewReady = !0);
 	}
 	_updateCamera() {
@@ -39598,7 +39744,7 @@ var wM = class extends je {
 		}
 		if (this._headingUp) {
 			let n = this._referenceItem()?.heading;
-			n !== void 0 && Math.abs(UA(n, e.getBearing())) >= uM && (t.bearing = n);
+			n !== void 0 && Math.abs(UA(n, e.getBearing())) >= vM && (t.bearing = n);
 		}
 		(t.center || t.bearing !== void 0) && e.easeTo({
 			...t,
@@ -39620,7 +39766,7 @@ var wM = class extends je {
 		let r = n.map((e) => e.pos.lon), i = n.map((e) => e.pos.lat);
 		return t.fitBounds([[Math.min(...r), Math.min(...i)], [Math.max(...r), Math.max(...i)]], {
 			padding: 60,
-			maxZoom: (this._config?.default_zoom ?? fM) - 1,
+			maxZoom: (this._config?.default_zoom ?? bM) - 1,
 			bearing: t.getBearing(),
 			animate: e
 		}), !0;
@@ -39689,12 +39835,13 @@ var wM = class extends je {
 		}
 	}
 };
-customElements.get("marine-map-card") || customElements.define("marine-map-card", wM);
-var TM = window;
-TM.customCards = TM.customCards ?? [], TM.customCards.some((e) => e.type === "marine-map-card") || TM.customCards.push({
+customElements.get("marine-map-card") || customElements.define("marine-map-card", jM);
+var MM = window;
+MM.customCards = MM.customCards ?? [], MM.customCards.some((e) => e.type === "marine-map-card") || MM.customCards.push({
 	type: "marine-map-card",
 	name: "Marine Map",
 	description: "Marine charts with vessel positions, follow mode, heading-up and tracks.",
-	preview: !1
+	preview: !1,
+	documentationURL: "https://github.com/maeneak/marine-maps-ha"
 });
-export { wM as MarineMapCard };
+export { jM as MarineMapCard };

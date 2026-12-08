@@ -79,7 +79,7 @@ entities:
 | `hours_to_show` | `12` | Hours of track history to load. `0` shows only the track since the card opened. |
 | `default_zoom` | `13` | Starting zoom, in standard web-map levels (2–19) |
 | `center` | – | Fixed starting centre `[lat, lon]`, instead of the followed vessel |
-| `height` | `420` | Height in pixels. Ignored in sections and panel views, where the card fills its space. |
+| `height` | `420` | Map height: pixels, or a CSS size such as `60vh`. See [Size](#size). |
 | `base_layer` | `ocean` | Base map at start: `ocean`, `satellite`, `osm`, `dark`, `gebco`, or a custom layer |
 | `base_layers` | the first four | Base maps offered in the layer menu |
 | `chart_layers` | see below | Chart overlays, drawn in the order listed |
@@ -92,6 +92,18 @@ entities:
 | `track_min_distance` | `5` | Metres a vessel must move before a new track point is recorded |
 | `max_track_points` | `5000` | Longest track kept per vessel; older parts are thinned beyond this |
 
+### Size
+
+- **Sections dashboards.** The card spans the full width of its section. A height in pixels becomes whole grid rows
+  (56 px each, with 8 px gaps), so the card lines up with its neighbours and the **Layout** tab shows its size. A CSS
+  height such as `60vh` or `calc(100vh - 240px)` keeps that size as the window changes. Resizing the card in the
+  Layout tab overrides `height`, and changing the height in the visual editor clears that override.
+- **Masonry and sidebar views.** The map is `height` tall, 420 px by default.
+- **Panel views.** The map fills the view and `height` is ignored.
+
+The buttons, info panel and layer menu adapt to the size of the card, so it also works in a narrow column or a short
+cell.
+
 ### Entities
 
 Each entry is an entity id, or an object:
@@ -101,7 +113,7 @@ Each entry is an entity id, or an object:
 | `entity` | An entity with latitude and longitude (device tracker, person). A `*` wildcard includes every matching entity. |
 | `exclude` | With a wildcard: entity ids or patterns to leave out, e.g. your own vessel's AIS entry |
 | `latitude_entity`, `longitude_entity` | Separate position sensors, used instead of the entity's own position. Their history is much lighter to load, which suits long tracks. |
-| `name` | Display name. On a wildcard entry it names the group in the layer menu. |
+| `name` | Name shown on the map label and in the info panel, instead of the entity's friendly name. On a wildcard entry it names the group in the layer menu. |
 | `color` | Marker and track colour |
 | `icon` | `auto` (vessel shape when a heading is known, otherwise a dot), `vessel` or `dot` |
 | `size` | Marker size in pixels |

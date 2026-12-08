@@ -131,7 +131,7 @@ const config: MarineMapCardConfig = {
   title: 'My Boat',
   follow: 'device_tracker.my_boat',
   orientation: params.has('heading') ? 'heading' : 'north',
-  height: Number(params.get('height')) || 620,
+  height: params.has('height') ? Number(params.get('height')) || params.get('height')! : 620,
   entities: [
     {
       entity: 'device_tracker.my_boat',
@@ -153,11 +153,29 @@ await (params.has('dist') ? import(/* @vite-ignore */ `${location.origin}/dist/m
 interface CardElement extends HTMLElement {
   hass?: HomeAssistant;
   setConfig(config: MarineMapCardConfig): void;
+  layout?: string;
+  getGridOptions(): { rows: number | 'auto' };
 }
 const card = document.createElement('marine-map-card') as CardElement;
 card.setConfig(config);
 card.hass = makeHass();
-document.getElementById('host')!.append(card);
+// ?rows=7 puts the card in a cell of a sections grid, built the way Home Assistant builds it: 56 px rows with
+// 8 px gaps, the card inside an inline wrapper. ?rows=card uses the rows the card asks for; ?width= narrows it.
+const rowsParam = params.get('rows');
+if (rowsParam === null) {
+  document.getElementById('host')!.append(card);
+} else {
+  card.layout = 'grid';
+  const rows = rowsParam === 'card' ? card.getGridOptions().rows : rowsParam === 'auto' ? 'auto' : Number(rowsParam);
+  const cell = document.createElement('div');
+  cell.style.position = 'relative';
+  if (typeof rows === 'number') cell.style.height = `${rows * 64 - 8}px`;
+  if (params.has('width')) cell.style.width = `${params.get('width')}px`;
+  const wrapper = document.createElement('span');
+  wrapper.append(card);
+  cell.append(wrapper);
+  document.getElementById('host')!.append(cell);
+}
 
 // Advance the simulation: the vessel runs a slow turn so heading-up has something to follow.
 const sim = { running: !params.has('paused'), step: 0 };

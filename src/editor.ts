@@ -1,17 +1,26 @@
 import { LitElement, css, html, nothing, type TemplateResult } from 'lit';
 import { followOptions, followValue } from './follow';
 import { BASE_PRESETS, CHART_PRESETS, DEFAULT_CHART_LAYERS } from './layers';
+import { heightPx } from './size';
 import type { EntityConfig, HomeAssistant, LayerConfig, LayerSpec, MarineMapCardConfig } from './types';
 
 type Schema = Record<string, unknown>;
 
+/** Values the card uses when an option is left out; the editor leaves them out too. */
 const DEFAULTS: Record<string, unknown> = {
   orientation: 'north',
   follow_resume: 0,
   hours_to_show: 12,
   default_zoom: 13,
-  height: 420,
+  track_width: 3,
+  show_info: true,
+  show_layer_control: true,
+  show_scale: true,
+  click_info: true,
 };
+
+/** Options copied from the general form as they are. */
+const PLAIN_KEYS = ['title', ...Object.keys(DEFAULTS)];
 
 const LABELS: Record<string, string> = {
   title: 'Title',
@@ -23,12 +32,20 @@ const LABELS: Record<string, string> = {
   safety_depth: 'Safety depth (m)',
   orientation: 'Orientation',
   follow: 'Follow',
-  follow_resume: 'Resume following after a pan (s, 0 = never)',
+  follow_resume: 'Resume following after a pan (s)',
   hours_to_show: 'Track history (hours)',
   default_zoom: 'Starting zoom',
-  height: 'Height (px)',
+  size_display: 'Size and display',
+  height: 'Height',
+  show_info: 'Info panel for the selected vessel',
+  show_layer_control: 'Layers button',
+  show_scale: 'Scale bar',
+  click_info: 'Tap the chart for position and zone',
+  tracks: 'Tracks',
+  track_width: 'Track width (px)',
   entity: 'Entity',
   name: 'Name',
+  options: 'Colour, marker and sensors',
   color: 'Colour (e.g. #e53935)',
   icon: 'Marker',
   track: 'Show track',
@@ -38,6 +55,13 @@ const LABELS: Record<string, string> = {
   speed_entity: 'Speed sensor',
   latitude_entity: 'Latitude sensor',
   longitude_entity: 'Longitude sensor',
+};
+
+const HELPERS: Record<string, string> = {
+  height:
+    'Pixels, or a CSS size such as 60vh. Leave empty for 420 px, or for the Layout tab size in a sections dashboard. Changing it replaces a height set in the Layout tab.',
+  follow_resume: '0 keeps following paused until the crosshair is tapped.',
+  hours_to_show: '0 shows only the track recorded since the card opened.',
 };
 
 const options = (entries: [string, string][]) => entries.map(([value, label]) => ({ value, label }));
@@ -75,7 +99,9 @@ export class MarineMapCardEditor extends LitElement {
       display: flex;
       align-items: flex-start;
       gap: 4px;
-      margin-bottom: 8px;
+      margin-bottom: 12px;
+      padding-bottom: 12px;
+      border-bottom: 1px solid var(--divider-color);
     }
     .row ha-form {
       flex: 1;
@@ -115,6 +141,7 @@ export class MarineMapCardEditor extends LitElement {
   }
 
   private _label = (schema: { name: string }): string => LABELS[schema.name] ?? schema.name;
+  private _helper = (schema: { name: string }): string | undefined => HELPERS[schema.name];
 
   // ------------------------------------------------------------------ general
 
@@ -186,10 +213,37 @@ export class MarineMapCardEditor extends LitElement {
               },
             },
           },
-          { name: 'hours_to_show', selector: { number: { min: 0, max: 168, mode: 'box' } } },
           { name: 'default_zoom', selector: { number: { min: 2, max: 19, mode: 'box' } } },
-          { name: 'height', selector: { number: { min: 150, max: 2000, mode: 'box' } } },
           { name: 'follow_resume', selector: { number: { min: 0, max: 3600, mode: 'box' } } },
+        ],
+      },
+      {
+        name: 'size_display',
+        type: 'expandable',
+        flatten: true,
+        title: LABELS.size_display,
+        schema: [
+          { name: 'height', selector: { text: {} } },
+          { name: 'show_info', selector: { boolean: {} } },
+          { name: 'show_layer_control', selector: { boolean: {} } },
+          { name: 'show_scale', selector: { boolean: {} } },
+          { name: 'click_info', selector: { boolean: {} } },
+        ],
+      },
+      {
+        name: 'tracks',
+        type: 'expandable',
+        flatten: true,
+        title: LABELS.tracks,
+        schema: [
+          {
+            type: 'grid',
+            name: '',
+            schema: [
+              { name: 'hours_to_show', selector: { number: { min: 0, max: 168, mode: 'box' } } },
+              { name: 'track_width', selector: { number: { min: 1, max: 12, mode: 'box' } } },
+            ],
+          },
         ],
       },
     ];
@@ -207,11 +261,8 @@ export class MarineMapCardEditor extends LitElement {
       charts,
       chart_options: { scheme: 'day', detail: 'all', safety_depth: 10, ...cfg.chart_options },
       follow: followValue(cfg.follow, this._entities) ?? 'none',
-      orientation: cfg.orientation ?? DEFAULTS.orientation,
-      hours_to_show: cfg.hours_to_show ?? DEFAULTS.hours_to_show,
-      default_zoom: cfg.default_zoom ?? DEFAULTS.default_zoom,
-      height: typeof cfg.height === 'number' ? cfg.height : cfg.height ? undefined : DEFAULTS.height,
-      follow_resume: cfg.follow_resume ?? DEFAULTS.follow_resume,
+      ...Object.fromEntries(Object.entries(DEFAULTS).map(([k, def]) => [k, cfg[k as keyof MarineMapCardConfig] ?? def])),
+      height: cfg.height === undefined ? '' : String(cfg.height),
     };
   }
 
@@ -221,12 +272,19 @@ export class MarineMapCardEditor extends LitElement {
     const value = { ...(ev.detail.value as Record<string, unknown>) };
     const next: Record<string, unknown> = { ...cfg };
 
-    for (const key of ['title', 'orientation', 'hours_to_show', 'default_zoom', 'follow_resume']) {
-      next[key] = value[key];
-    }
-    // A custom (object) base map or CSS height set in YAML is left alone unless a preset/number is chosen.
+    for (const key of PLAIN_KEYS) next[key] = value[key];
+    // A custom (object) base map set in YAML is left alone unless a preset is chosen.
     if (value.base_layer !== undefined) next.base_layer = value.base_layer;
-    if (value.height !== undefined) next.height = value.height;
+
+    // A height in pixels is stored as a number, anything else as the CSS text it is.
+    const rawHeight = typeof value.height === 'string' ? value.height.trim() : '';
+    const height = rawHeight ? (heightPx(rawHeight) ?? rawHeight) : undefined;
+    if (height !== cfg.height && cfg.grid_options?.rows !== undefined) {
+      // The Layout tab's row count would override the new height, so it gives way.
+      const { rows: _rows, ...gridOptions } = cfg.grid_options;
+      next.grid_options = Object.keys(gridOptions).length ? gridOptions : undefined;
+    }
+    next.height = height;
     const follow = value.follow === 'none' ? undefined : (value.follow as string | undefined);
     next.follow = follow;
     // Following a tracker that is not on the card yet adds it, since the card only follows what it shows.
@@ -260,18 +318,24 @@ export class MarineMapCardEditor extends LitElement {
 
   // ----------------------------------------------------------------- entities
 
-  private _entitySchema(data: EntityConfig, index: number): Schema[] {
+  private _entitySchema(data: EntityConfig): Schema[] {
     const wildcard = !!data.entity?.includes('*');
     const sensor = { entity: { domain: 'sensor' } };
     return [
       {
-        type: 'expandable',
+        type: 'grid',
         name: '',
-        flatten: true,
-        title: data.name || data.entity || data.latitude_entity || `Entity ${index + 1}`,
         schema: [
           { name: 'entity', selector: wildcard ? { text: {} } : { entity: {} } },
           { name: 'name', selector: { text: {} } },
+        ],
+      },
+      {
+        type: 'expandable',
+        name: 'options',
+        flatten: true,
+        title: LABELS.options,
+        schema: [
           {
             type: 'grid',
             name: '',
@@ -350,6 +414,7 @@ export class MarineMapCardEditor extends LitElement {
         .data=${this._generalData()}
         .schema=${this._generalSchema()}
         .computeLabel=${this._label}
+        .computeHelper=${this._helper}
         @value-changed=${this._generalChanged}
       ></ha-form>
 
@@ -363,8 +428,14 @@ export class MarineMapCardEditor extends LitElement {
             <ha-form
               .hass=${this.hass}
               .data=${formData}
-              .schema=${this._entitySchema(data, index)}
+              .schema=${this._entitySchema(data)}
               .computeLabel=${this._label}
+              .computeHelper=${(schema: { name: string }) =>
+                schema.name === 'name'
+                  ? wildcard
+                    ? 'Names the group in the layer menu.'
+                    : 'Shown on the map and in the info panel.'
+                  : undefined}
               @value-changed=${(ev: CustomEvent) => this._entityChanged(index, ev)}
             ></ha-form>
             <ha-icon-button .label=${'Remove'} @click=${() => this._remove(index)}>

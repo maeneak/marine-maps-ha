@@ -1,4 +1,5 @@
 {
   "name": "Marine Map Card",
-  "filename": "marine-map-card.js"
+  "filename": "marine-map-card.js",
+  "homeassistant": "2024.11.0"
 }
