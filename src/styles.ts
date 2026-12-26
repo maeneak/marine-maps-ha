@@ -123,6 +123,124 @@ export const cardStyles = css`
     color: #5c6b76;
   }
 
+  .mm-pop-key::before {
+    content: '';
+    display: inline-block;
+    width: 10px;
+    height: 10px;
+    margin-right: 6px;
+    border-radius: 2px;
+    background: var(--mm-color);
+  }
+  /* Cyclone positions: a filled badge with the category, or a hollow one for a low */
+  .mm-cyclone {
+    cursor: pointer;
+  }
+  .mm-cyclone-dot {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 22px;
+    height: 22px;
+    box-sizing: border-box;
+    border: 2px solid #fff;
+    border-radius: 50%;
+    background: #b3261e;
+    color: #fff;
+    box-shadow: 0 0 0 1px #1d2b36;
+    font-size: 12px;
+    font-weight: 700;
+    line-height: 1;
+  }
+  .mm-cyclone.low .mm-cyclone-dot {
+    background: #1d2b36;
+  }
+  .mm-cyclone.latest .mm-cyclone-dot {
+    width: 28px;
+    height: 28px;
+    font-size: 14px;
+  }
+  .mm-cyclone.crowded,
+  .mm-cyclone.unlabelled .mm-label {
+    display: none;
+  }
+
+  /* One line for each cyclone, between the buttons at the top */
+  .cyclones {
+    position: absolute;
+    z-index: 2;
+    top: 10px;
+    left: 56px;
+    right: 56px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    pointer-events: none;
+  }
+  .cyclone,
+  .cyclone-note {
+    max-width: 100%;
+    box-sizing: border-box;
+    padding: 5px 12px;
+    border: 0;
+    border-left: 4px solid #d9480f;
+    border-radius: 8px;
+    background: var(--mm-surface);
+    color: var(--mm-ink);
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
+    font: inherit;
+    font-size: 12px;
+    line-height: 1.35;
+    text-align: left;
+  }
+  .cyclone {
+    display: flex;
+    flex-wrap: wrap;
+    column-gap: 10px;
+    cursor: pointer;
+    pointer-events: auto;
+  }
+  .cyclone .warn {
+    font-weight: 600;
+  }
+  .cyclone-note {
+    border-left-color: var(--mm-mute);
+  }
+  /* Leaves some of the map to see, however small the card is. */
+  .info.cyclone-panel {
+    max-height: 50%;
+  }
+  .cyclone-info .info-grid {
+    flex-wrap: wrap;
+    overflow: visible;
+  }
+  .cyclone-info {
+    min-height: 0;
+    overflow-y: auto;
+  }
+  .cyclone-info p {
+    margin: 8px 0;
+    line-height: 1.4;
+  }
+  .cyclone-info .mute {
+    color: var(--mm-mute);
+  }
+  .cyclone-info .key {
+    display: inline-block;
+    width: 10px;
+    height: 10px;
+    margin-right: 6px;
+    border-radius: 2px;
+  }
+  .cyclone-info a {
+    color: var(--mm-accent);
+  }
+  .cyclones ~ .loading {
+    top: auto;
+    bottom: 36px;
+  }
+
   /* Buttons over the map */
   .tools {
     position: absolute;
@@ -373,6 +491,15 @@ export const cardStyles = css`
     }
   }
   @container (max-height: 360px) {
+    /* Below the buttons, which are in a row here, and gone while the panel says the same. */
+    .cyclones {
+      top: 54px;
+      left: 10px;
+      right: 10px;
+    }
+    .wrap:has(.cyclone-panel) .cyclone {
+      display: none;
+    }
     /* Buttons in rows, and the readings on one line that scrolls sideways, so the map stays visible. */
     .tools.left,
     .group {

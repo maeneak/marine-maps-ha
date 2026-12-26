@@ -8,6 +8,8 @@ A Home Assistant dashboard card that shows vessels and devices on marine charts.
 - Follow a vessel, north-up or heading-up (the chart turns so the vessel's heading is at the top)
 - Tracks, loaded from Home Assistant history and extended live
 - AIS targets picked up automatically with a wildcard
+- Tropical cyclone tracks and warning zones from the Bureau of Meteorology, with the
+  [BOM Marine integration](#tropical-cyclones)
 - Positions in degrees and decimal minutes, speeds in knots, range and bearing between vessels
 
 The charts are **not for navigation**. They are drawn live from public AHO services and need an internet connection.
@@ -84,6 +86,7 @@ entities:
 | `base_layers` | the first four | Base maps offered in the layer menu |
 | `chart_layers` | see below | Chart overlays, drawn in the order listed |
 | `chart_options` | – | Display settings for ENC charts, see below |
+| `cyclones` | `true` | Tropical cyclone tracks and warning zones, see [Tropical cyclones](#tropical-cyclones) |
 | `click_info` | `true` | Tapping the chart shows position and zone |
 | `show_info` | `true` | Info panel for the selected vessel |
 | `show_scale` | `true` | Scale bar in nautical miles |
@@ -170,6 +173,33 @@ chart_options:
   safety_depth: 10    # metres; shallower water is shaded as unsafe
 ```
 
+## Tropical cyclones
+
+> **Not for emergencies.** This does not replace the Bureau of Meteorology's warnings. In a cyclone follow
+> [BOM](https://www.bom.gov.au/) and your state's emergency services.
+
+With the BOM Marine integration (`bom_marine`) installed, and a location there in Queensland, New South Wales, the
+Northern Territory or Western Australia, the map shows the tropical systems that have a forecast track map. Only the
+states that have a location are checked: a cyclone off another state isn't shown.
+
+- **The track.** A badge at each position BOM gives, with the day and time: `L` for a tropical low, or the category, 1
+  to 5. The largest is where BOM last found it, and the rest are forecast. A dashed circle around each shows how far out
+  the position may be.
+- **Zones** in BOM's colours: dark orange for a warning, light orange for a watch, and grey for the likely track. BOM
+  draws warning and watch zones over land and islands only, so the sea beside a warning zone is not shaded. That does
+  not mean it is clear.
+- **A line at the top** for each system, wherever the map is, with its issue time and when the next is due. Tap it to go
+  there. Tap a badge for the details and a link to BOM's track map.
+
+- **Not every position.** BOM's own map can show positions that its data leaves out, such as a category 2 where the
+  system crosses the coast. Between two badges, expect the stronger of the two, and check BOM's map.
+
+New issues appear by themselves. A track is taken off the map when it expires. If BOM can't be reached, or part of a
+warning can't be read, the line at the top says so. An empty map alone doesn't mean there is no cyclone: when BOM has been
+asked and has none for those states, the layer menu reads *Tropical cyclones (none now)*.
+
+Untick *Tropical cyclones* in the layer menu to hide them, or set `cyclones: false` to leave them out.
+
 ## Notes
 
 - **Track history size.** History for a device tracker includes all its attributes on every update, so a long history
@@ -187,14 +217,17 @@ npm test           # unit tests
 npm run build      # typecheck and build dist/marine-map-card.js
 ```
 
-The test page takes `?heading=1` (start heading-up), `?paused=1` (vessels stay still) and `?dist=1` (load the built
-file instead of the source).
+The test page takes `?heading=1` (start heading-up), `?paused=1` (vessels stay still), `?dist=1` (load the built file
+instead of the source) and `?cyclone=1` (a made-up cyclone; `unchecked`, `undrawn` and `none` show the other cases).
 
 | File | Purpose |
 |---|---|
 | `src/marine-map-card.ts` | The card: map, vessels, follow, rotation, tracks, info panel |
 | `src/layers.ts` | Built-in base maps and charts, and the requests sent to chart servers |
 | `src/map-layers.ts` | Drawing tiled layers and whole-view chart images on the map |
+| `src/cyclones.ts` | Reading and wording the cyclone data, and what is drawn of it |
+| `src/cyclone-feed.ts` | The subscription to the BOM Marine integration |
+| `src/cyclone-layer.ts` | Drawing cyclones on the map |
 | `src/history.ts` | Turning Home Assistant history into tracks |
 | `src/geo.ts` | Distances, bearings, formatting |
 | `src/editor.ts` | The visual editor |

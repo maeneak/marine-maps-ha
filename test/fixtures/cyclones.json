@@ -1,0 +1,178 @@
+{
+  "complete": true,
+  "followed": true,
+  "tracks": [
+    {
+      "areas": [
+        {
+          "coast": "Cape Melville to Cape Tribulation, including Cooktown and Wujal Wujal.",
+          "level": "warning",
+          "polygons": [
+            [
+              [
+                [
+                  143.7898,
+                  -14.4115
+                ],
+                [
+                  143.7584,
+                  -14.3614
+                ],
+                [
+                  143.7429,
+                  -14.3246
+                ],
+                [
+                  143.7259,
+                  -14.2537
+                ],
+                [
+                  143.7898,
+                  -14.4115
+                ]
+              ]
+            ]
+          ],
+          "undrawn": false
+        },
+        {
+          "coast": "Port Douglas to Cairns.",
+          "level": "watch",
+          "polygons": [
+            [
+              [
+                [
+                  145.4675,
+                  -16.0876
+                ],
+                [
+                  145.4672,
+                  -16.0926
+                ],
+                [
+                  145.4562,
+                  -16.1105
+                ],
+                [
+                  145.4219,
+                  -16.1375
+                ],
+                [
+                  145.4675,
+                  -16.0876
+                ]
+              ]
+            ]
+          ],
+          "undrawn": false
+        },
+        {
+          "coast": null,
+          "level": "likely_track",
+          "polygons": [
+            [
+              [
+                [
+                  143.6867,
+                  -13.6994
+                ],
+                [
+                  143.634,
+                  -13.7097
+                ],
+                [
+                  143.5811,
+                  -13.7227
+                ],
+                [
+                  143.5295,
+                  -13.7369
+                ],
+                [
+                  143.6867,
+                  -13.6994
+                ]
+              ]
+            ]
+          ],
+          "undrawn": false
+        }
+      ],
+      "expires": "2026-12-26T14:57:46+00:00",
+      "headline": "Developing tropical low to impact the far north Queensland coast on Sunday and Monday.",
+      "id": "IDQ65002",
+      "issued": "2026-12-26T06:57:46+00:00",
+      "movement": "east southeast at 20 kilometres per hour",
+      "name": "Tropical Low 04U",
+      "next_issue": "The next Forecast Track Map will be issued by 8:00 pm AEST Saturday",
+      "positions": [
+        {
+          "category": "tropical low",
+          "lat": -11.4,
+          "lon": 144.8,
+          "t": "2026-12-26T06:00:00+00:00",
+          "uncertainty_km": 55.0
+        },
+        {
+          "category": "tropical low",
+          "lat": -11.8,
+          "lon": 145.6,
+          "t": "2026-12-26T12:00:00+00:00",
+          "uncertainty_km": 75.0
+        },
+        {
+          "category": "tropical low",
+          "lat": -12.5,
+          "lon": 146.2,
+          "t": "2026-12-26T18:00:00+00:00",
+          "uncertainty_km": 90.0
+        },
+        {
+          "category": "1",
+          "lat": -13.2,
+          "lon": 146.2,
+          "t": "2026-12-27T00:00:00+00:00",
+          "uncertainty_km": 80.0
+        },
+        {
+          "category": "1",
+          "lat": -13.8,
+          "lon": 146.0,
+          "t": "2026-12-27T06:00:00+00:00",
+          "uncertainty_km": 70.0
+        },
+        {
+          "category": "2",
+          "lat": -14.7,
+          "lon": 145.5,
+          "t": "2026-12-27T18:00:00+00:00",
+          "uncertainty_km": 90.0
+        },
+        {
+          "category": "tropical low",
+          "lat": -15.4,
+          "lon": 144.8,
+          "t": "2026-12-28T06:00:00+00:00",
+          "uncertainty_km": 140.0
+        },
+        {
+          "category": "tropical low",
+          "lat": -15.8,
+          "lon": 143.9,
+          "t": "2026-12-28T18:00:00+00:00",
+          "uncertainty_km": 190.0
+        },
+        {
+          "category": "tropical low",
+          "lat": null,
+          "lon": null,
+          "t": "2026-12-29T06:00:00+00:00",
+          "uncertainty_km": null
+        }
+      ],
+      "system": "AU202627_04U",
+      "url": "https://www.bom.gov.au/warning/tropical-cyclone-forecast-track-map/IDQ65002"
+    }
+  ],
+  "v": 1
+}
