@@ -17,6 +17,7 @@ const DEFAULTS: Record<string, unknown> = {
   show_layer_control: true,
   show_scale: true,
   click_info: true,
+  cyclones: true,
 };
 
 /** Options copied from the general form as they are. */
@@ -41,6 +42,7 @@ const LABELS: Record<string, string> = {
   show_layer_control: 'Layers button',
   show_scale: 'Scale bar',
   click_info: 'Tap the chart for position and zone',
+  cyclones: 'Tropical cyclones',
   tracks: 'Tracks',
   track_width: 'Track width (px)',
   entity: 'Entity',
@@ -61,6 +63,7 @@ const HELPERS: Record<string, string> = {
   height:
     'Pixels, or a CSS size such as 60vh. Leave empty for 420 px, or for the Layout tab size in a sections dashboard. Changing it replaces a height set in the Layout tab.',
   follow_resume: '0 keeps following paused until the crosshair is tapped.',
+  cyclones: 'BOM’s forecast tracks and warning zones. Needs the BOM Marine integration.',
   hours_to_show: '0 shows only the track recorded since the card opened.',
 };
 
@@ -228,6 +231,7 @@ export class MarineMapCardEditor extends LitElement {
           { name: 'show_layer_control', selector: { boolean: {} } },
           { name: 'show_scale', selector: { boolean: {} } },
           { name: 'click_info', selector: { boolean: {} } },
+          { name: 'cyclones', selector: { boolean: {} } },
         ],
       },
       {

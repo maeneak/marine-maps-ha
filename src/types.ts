@@ -6,13 +6,29 @@ export interface HassEntity {
   last_updated: string;
 }
 
+/** The subset of Home Assistant's WebSocket connection this card relies on. */
+export interface Connection {
+  subscribeMessage<T>(
+    callback: (message: T) => void,
+    message: { type: string; [key: string]: unknown },
+    options?: { resubscribe?: boolean },
+  ): Promise<() => Promise<void>>;
+  addEventListener(event: 'ready' | 'disconnected', callback: () => void): void;
+  removeEventListener(event: 'ready' | 'disconnected', callback: () => void): void;
+}
+
 /** The subset of the Home Assistant frontend object this card relies on. */
 export interface HomeAssistant {
   states: Record<string, HassEntity>;
-  config?: { latitude?: number; longitude?: number };
+  config?: { latitude?: number; longitude?: number; time_zone?: string; components?: string[] };
+  connection?: Connection;
   themes?: { darkMode?: boolean };
-  /** The user's language and clock preference. */
-  locale?: { language?: string; time_format?: 'language' | 'system' | '12' | '24' };
+  /** The user's language, clock and time zone preference. */
+  locale?: {
+    language?: string;
+    time_format?: 'language' | 'system' | '12' | '24';
+    time_zone?: 'local' | 'server';
+  };
   callWS<T>(msg: Record<string, unknown>): Promise<T>;
 }
 
@@ -95,6 +111,8 @@ export interface MarineMapCardConfig {
   type: string;
   title?: string;
   chart_options?: ChartOptions;
+  /** Tropical cyclone tracks and warning zones, when the BOM Marine integration is installed. Default true. */
+  cyclones?: boolean;
   /** Tapping the chart shows the position (and marine park zone when that layer is on). Default true. */
   click_info?: boolean;
   entities?: (string | EntityConfig)[];

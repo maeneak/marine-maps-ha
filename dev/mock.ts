@@ -1,5 +1,6 @@
 // Simulated Home Assistant for developing the card without a real instance.
-import type { HassEntity, HomeAssistant, MarineMapCardConfig } from '../src/types';
+import type { Connection, HassEntity, HomeAssistant, MarineMapCardConfig } from '../src/types';
+import { sampleCyclones } from './cyclones';
 
 const params = new URLSearchParams(location.search);
 
@@ -104,10 +105,28 @@ states['sensor.tender_speed'] = entity('sensor.tender_speed', '0.1', {
 });
 buildStates();
 
+// ?cyclone=1 adds a made-up cyclone. ?cyclone=unchecked, =undrawn and =none show what the card says when BOM can't be
+// asked, when a zone can't be read and when there is no cyclone.
+const cyclone = params.get('cyclone');
+const connection: Connection = {
+  subscribeMessage: async (callback) => {
+    const payload = sampleCyclones({
+      complete: cyclone !== 'unchecked',
+      drawn: cyclone !== 'undrawn',
+      tracks: cyclone !== 'none',
+    });
+    setTimeout(() => callback(payload as never));
+    return async () => undefined;
+  },
+  addEventListener: () => undefined,
+  removeEventListener: () => undefined,
+};
+
 function makeHass(): HomeAssistant {
   return {
     states: { ...states },
-    config: { latitude: -20.27, longitude: 148.72 },
+    config: { latitude: -20.27, longitude: 148.72, components: cyclone ? ['bom_marine'] : [] },
+    connection,
     themes: { darkMode: false },
     callWS: async <T>(msg: Record<string, unknown>): Promise<T> => {
       if (msg.type !== 'history/history_during_period') throw new Error(`unmocked ${String(msg.type)}`);

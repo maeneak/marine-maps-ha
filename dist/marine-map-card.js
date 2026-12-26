@@ -37712,34 +37712,430 @@ function tj(e) {
 	let t = e.replace(/[.+?^${}()|[\]\\]/g, "\\$&").replace(/\*/g, ".*");
 	return RegExp(`^${t}$`);
 }
+var nj = [
+	"likely_track",
+	"watch",
+	"warning"
+], rj = (e) => typeof e == "object" && !!e, ij = (e) => typeof e == "string" && e ? e : null, aj = (e) => typeof e == "number" && Number.isFinite(e) ? e : null, oj = (e) => typeof e == "string" && !Number.isNaN(Date.parse(e)) ? e : null;
+function sj(e) {
+	if (!rj(e) || e.v !== 1 || !Array.isArray(e.tracks)) throw Error("unknown cyclone data");
+	let t = e.complete === !0, n = [];
+	for (let r of e.tracks) {
+		if (!rj(r) || !ij(r.id) || !Array.isArray(r.positions) || !Array.isArray(r.areas)) {
+			t = !1;
+			continue;
+		}
+		let e = [];
+		for (let n of r.positions) {
+			let r = rj(n) ? oj(n.t) : null;
+			if (!rj(n) || !r) {
+				t = !1;
+				continue;
+			}
+			let [i, a] = [aj(n.lat), aj(n.lon)], o = i !== null && a !== null && Math.abs(i) <= 90 && Math.abs(a) <= 180;
+			e.push({
+				t: r,
+				lat: o ? i : null,
+				lon: o ? a : null,
+				uncertainty_km: aj(n.uncertainty_km),
+				category: ij(n.category)
+			});
+		}
+		let i = [];
+		for (let e of r.areas) {
+			if (!rj(e) || !nj.includes(e.level)) {
+				t = !1;
+				continue;
+			}
+			let n = cj(e.polygons);
+			i.push({
+				level: e.level,
+				coast: ij(e.coast),
+				polygons: n ? e.polygons : [],
+				undrawn: e.undrawn === !0 || !n
+			});
+		}
+		n.push({
+			id: ij(r.id),
+			system: ij(r.system),
+			name: ij(r.name),
+			headline: ij(r.headline),
+			movement: ij(r.movement),
+			issued: oj(r.issued),
+			expires: oj(r.expires),
+			next_issue: ij(r.next_issue),
+			url: uj(r.url),
+			positions: e,
+			areas: i
+		});
+	}
+	return {
+		v: 1,
+		followed: e.followed === !0,
+		complete: t,
+		tracks: n
+	};
+}
+function cj(e) {
+	return Array.isArray(e) && e.every((e) => Array.isArray(e) && e.length > 0 && e.every((e) => Array.isArray(e) && e.length >= 3 && e.every((e) => Array.isArray(e) && aj(e[0]) !== null && aj(e[1]) !== null)));
+}
+var lj = "https://www.bom.gov.au/weather-and-climate/specialised-forecasts-and-observations/tropical-cyclone";
+function uj(e) {
+	return typeof e == "string" && e.startsWith("https://www.bom.gov.au/") ? e : lj;
+}
+function dj(e, t) {
+	return e.filter((e) => e.expires === null || Date.parse(e.expires) > t);
+}
+function fj(e, t) {
+	let n = e.flatMap((e) => e.expires ? [Date.parse(e.expires)] : []).filter((e) => e > t);
+	return n.length ? Math.min(...n) : void 0;
+}
+function pj(e) {
+	return e.positions.filter((e) => e.lat !== null && e.lon !== null);
+}
+var mj = 6371.0088, hj = Math.PI / 180;
+function gj(e, t, n, r = 64) {
+	let i = n / mj, a = e * hj, o = [];
+	for (let e = 0; e < r; e++) {
+		let n = 2 * Math.PI * e / r, s = Math.asin(Math.sin(a) * Math.cos(i) + Math.cos(a) * Math.sin(i) * Math.cos(n)), c = Math.atan2(Math.sin(n) * Math.sin(i) * Math.cos(a), Math.cos(i) - Math.sin(a) * Math.sin(s));
+		o.push([t + c / hj, s / hj]);
+	}
+	return o.push(o[0]), o;
+}
+function _j(e) {
+	let t = [];
+	for (let n of e) {
+		for (let e of n.areas) e.polygons.length && t.push({
+			type: "Feature",
+			properties: {
+				kind: e.level,
+				track: n.id
+			},
+			geometry: {
+				type: "MultiPolygon",
+				coordinates: e.polygons.map((e) => e.map(vj))
+			}
+		});
+		let e = pj(n);
+		for (let r of e) !r.uncertainty_km || r.uncertainty_km <= 0 || t.push({
+			type: "Feature",
+			properties: {
+				kind: "uncertainty",
+				track: n.id
+			},
+			geometry: {
+				type: "Polygon",
+				coordinates: [gj(r.lat, r.lon, r.uncertainty_km)]
+			}
+		});
+		e.length >= 2 && t.push({
+			type: "Feature",
+			properties: {
+				kind: "track",
+				track: n.id
+			},
+			geometry: {
+				type: "LineString",
+				coordinates: e.map((e) => [e.lon, e.lat])
+			}
+		});
+	}
+	return {
+		type: "FeatureCollection",
+		features: t
+	};
+}
+function vj(e) {
+	let [t, n] = [e[0], e[e.length - 1]];
+	return t[0] === n[0] && t[1] === n[1] ? e : [...e, t];
+}
+function yj(e) {
+	let t = _j([e]).features.flatMap(({ geometry: e }) => e.type === "MultiPolygon" ? e.coordinates.flat(2) : e.type === "Polygon" ? e.coordinates.flat(1) : e.coordinates);
+	for (let n of pj(e)) t.push([n.lon, n.lat]);
+	if (!t.length) return;
+	let n = t.map((e) => e[0]), r = t.map((e) => e[1]);
+	return [[Math.min(...n), Math.min(...r)], [Math.max(...n), Math.max(...r)]];
+}
+function bj(e, t) {
+	let n = [];
+	return e.map((e) => {
+		let r = n.every((n) => Math.hypot(n.x - e.x, n.y - e.y) >= t);
+		return r && n.push(e), r;
+	});
+}
+function xj(e) {
+	return e && /^[1-5]$/.test(e) ? e : e && /\blow\b/i.test(e) ? "L" : "•";
+}
+function Sj(e) {
+	return e ? /^[1-5]$/.test(e) ? `Category ${e} cyclone` : e.charAt(0).toUpperCase() + e.slice(1) : "Strength not given";
+}
+var Cj = {
+	warning: "Warning zone",
+	watch: "Watch zone",
+	likely_track: "Likely track"
+};
+function wj(e) {
+	return e?.match(/\bissued\s+(?:by|at)\s+(.+?)\.?$/i)?.[1] ?? null;
+}
+function Tj(e) {
+	let t = e.areas.filter((e) => e.undrawn).map((e) => Cj[e.level].toLowerCase());
+	return t.length ? `Not all of the ${t.join(" and the ")} could be drawn` : null;
+}
+function Ej(e, t, n) {
+	let r = t?.locale, i = r?.time_format, a = {
+		...n,
+		hour12: i === "12" || i !== "24" && void 0,
+		timeZone: r?.time_zone === "server" ? t?.config?.time_zone : void 0
+	};
+	try {
+		return new Intl.DateTimeFormat(i === "system" ? void 0 : r?.language, a).format(new Date(e));
+	} catch {
+		return new Intl.DateTimeFormat(void 0, n).format(new Date(e));
+	}
+}
+// src/cyclone-feed.ts
+var Dj = 3e4, Oj = class {
+	constructor(e) {
+		this._changed = e, this.state = {}, this._onDisconnected = () => {
+			this._drop(), this.state.data && this._doubt();
+		}, this._onReady = () => this._subscribe();
+	}
+	start(e) {
+		let t = e?.connection;
+		t && e?.config?.components?.includes("bom_marine") && this._connection !== t && (this.stop(), this._connection = t, t.addEventListener("disconnected", this._onDisconnected), t.addEventListener("ready", this._onReady), this._subscribe());
+	}
+	stop() {
+		this._connection?.removeEventListener("disconnected", this._onDisconnected), this._connection?.removeEventListener("ready", this._onReady), this._connection = void 0, this._drop();
+	}
+	_subscribe() {
+		let e = this._connection;
+		if (!e) return;
+		this._drop();
+		let t = e.subscribeMessage((e) => {
+			this._subscription === t && this._receive(e);
+		}, { type: "bom_marine/subscribe_cyclones" }, { resubscribe: !1 });
+		this._subscription = t, t.catch((e) => {
+			this._subscription === t && (this._subscription = void 0, this._timer = setTimeout(() => this._subscribe(), Dj), (e?.code !== "unknown_command" || this.state.data) && this._doubt());
+		});
+	}
+	_drop() {
+		clearTimeout(this._timer);
+		let e = this._subscription;
+		this._subscription = void 0, e?.then((e) => e()).catch(() => void 0);
+	}
+	_receive(e) {
+		try {
+			this.state = { data: sj(e) };
+		} catch (e) {
+			console.warn("marine-map-card: could not read the cyclone data", e), this.state = { unreadable: !0 };
+		}
+		this._changed();
+	}
+	_doubt() {
+		let e = this.state.data ?? {
+			v: 1,
+			followed: !0,
+			complete: !1,
+			tracks: []
+		};
+		this.state = {
+			...this.state,
+			data: {
+				...e,
+				complete: !1
+			}
+		}, this._changed();
+	}
+}, kj = "mm-cyclones", Aj = "mm-cyclones-likely_track", jj = {
+	warning: "#d9480f",
+	watch: "#ffa94d",
+	likely_track: "#6b7280"
+}, Mj = {
+	warning: [.45, .1],
+	watch: [.45, .1],
+	likely_track: [.2, .04]
+}, [Nj, Pj] = [6, 10], Fj = "#1d2b36", Ij = 16, Lj = 64;
+function Rj() {
+	let e = (e) => [
+		"==",
+		["get", "kind"],
+		e
+	], t = (t) => [{
+		id: `${kj}-${t}`,
+		type: "fill",
+		source: kj,
+		filter: e(t),
+		paint: {
+			"fill-color": jj[t],
+			"fill-opacity": [
+				"interpolate",
+				["linear"],
+				["zoom"],
+				Nj,
+				Mj[t][0],
+				Pj,
+				Mj[t][1]
+			]
+		}
+	}, {
+		id: `${kj}-${t}-edge`,
+		type: "line",
+		source: kj,
+		filter: e(t),
+		layout: { "line-join": "round" },
+		paint: {
+			"line-color": jj[t],
+			"line-width": 1.5,
+			"line-opacity": .9
+		}
+	}];
+	return [
+		...t("likely_track"),
+		...t("watch"),
+		...t("warning"),
+		{
+			id: `${kj}-uncertainty`,
+			type: "line",
+			source: kj,
+			filter: e("uncertainty"),
+			paint: {
+				"line-color": Fj,
+				"line-width": 1,
+				"line-opacity": .45,
+				"line-dasharray": [3, 3]
+			}
+		},
+		{
+			id: `${kj}-track-casing`,
+			type: "line",
+			source: kj,
+			filter: e("track"),
+			layout: {
+				"line-join": "round",
+				"line-cap": "round"
+			},
+			paint: {
+				"line-color": "#ffffff",
+				"line-width": 5,
+				"line-opacity": .7
+			}
+		},
+		{
+			id: `${kj}-track`,
+			type: "line",
+			source: kj,
+			filter: e("track"),
+			layout: { "line-join": "round" },
+			paint: {
+				"line-color": Fj,
+				"line-width": 2.5,
+				"line-dasharray": [2, 1.5]
+			}
+		}
+	];
+}
+var zj = class {
+	constructor(e, t) {
+		this._map = e, this._opts = t, this._markers = [], this._shown = "", this._onZoom = () => this._declutter();
+	}
+	add() {
+		this._map.addSource(kj, {
+			type: "geojson",
+			data: _j([])
+		});
+		for (let e of Rj()) this._map.addLayer(e, this._opts.before);
+		this._map.on("zoom", this._onZoom);
+	}
+	remove() {
+		this._map.off("zoom", this._onZoom), this._clear();
+		for (let { id: e } of Rj()) this._map.getLayer(e) && this._map.removeLayer(e);
+		this._map.getSource(kj) && this._map.removeSource(kj), this._shown = "";
+	}
+	show(e) {
+		let t = JSON.stringify(e);
+		if (t !== this._shown) {
+			this._shown = t, this._map.getSource(kj)?.setData(_j(e)), this._clear();
+			for (let t of e) pj(t).forEach((e, n) => this._addMarker(t, e, n === 0));
+			this._declutter();
+		}
+	}
+	areasAt(e) {
+		let t = [
+			"warning",
+			"watch",
+			"likely_track"
+		], n = this._map.queryRenderedFeatures([e.x, e.y], { layers: t.map((e) => `${kj}-${e}`).filter((e) => this._map.getLayer(e)) }), r = /* @__PURE__ */ new Set();
+		return t.flatMap((e) => n.filter((t) => t.properties.kind === e).map((t) => ({
+			level: e,
+			track: String(t.properties.track)
+		})).filter((e) => !r.has(`${e.level} ${e.track}`) && r.add(`${e.level} ${e.track}`)));
+	}
+	_clear() {
+		for (let { marker: e } of this._markers) e.remove();
+		this._markers = [];
+	}
+	_addMarker(e, t, n) {
+		let r = document.createElement("div"), i = xj(t.category);
+		r.className = "mm-cyclone", r.classList.toggle("low", !/\d/.test(i)), r.classList.toggle("latest", n);
+		let a = document.createElement("span");
+		a.className = "mm-cyclone-dot", a.textContent = i;
+		let o = document.createElement("span");
+		o.className = "mm-label", o.textContent = this._opts.label(t), r.append(a, o), r.tabIndex = 0, r.setAttribute("role", "button"), r.setAttribute("aria-label", `${e.name ?? "Tropical system"}, ${o.textContent}: ${Sj(t.category)}`), r.addEventListener("click", (n) => {
+			n.stopPropagation(), this._opts.onSelect(e, t);
+		}), r.addEventListener("keydown", (n) => {
+			(n.key === "Enter" || n.key === " ") && (n.preventDefault(), n.stopPropagation(), this._opts.onSelect(e, t));
+		});
+		let s = new bA({
+			element: r,
+			anchor: "center"
+		}).setLngLat([t.lon, t.lat]).addTo(this._map);
+		this._markers.push({
+			marker: s,
+			el: r,
+			position: t
+		});
+	}
+	_declutter() {
+		let e = this._markers.map(({ position: e }) => this._map.project([e.lon, e.lat])), t = bj(e, Ij), n = bj(e, Lj);
+		this._markers.forEach(({ el: e }, r) => {
+			e.classList.toggle("crowded", !t[r]), e.classList.toggle("unlabelled", !n[r]);
+		});
+	}
+};
+function Bj(e) {
+	return {
+		name: Cj[e],
+		color: jj[e]
+	};
+}
 // src/follow.ts
-function nj(e) {
+function Vj(e) {
 	let t = typeof e == "string" ? { entity: e } : e;
 	return t.entity ? t.entity.includes("*") ? void 0 : t.entity : t.latitude_entity && t.longitude_entity ? `${t.latitude_entity}|${t.longitude_entity}` : void 0;
 }
-function rj(e) {
+function Hj(e) {
 	return e.attributes.mmsi !== void 0;
 }
-function ij(e) {
+function Uj(e) {
 	return !!qA(e.attributes.latitude, e.attributes.longitude);
 }
-function aj(e) {
-	return e.entity_id.startsWith("device_tracker.") && ij(e);
+function Wj(e) {
+	return e.entity_id.startsWith("device_tracker.") && Uj(e);
 }
-function oj(e) {
-	return (e.entity_id.startsWith("device_tracker.") || e.entity_id.startsWith("person.")) && ij(e);
+function Gj(e) {
+	return (e.entity_id.startsWith("device_tracker.") || e.entity_id.startsWith("person.")) && Uj(e);
 }
-function sj(e) {
-	return !rj(e) && JA(e.attributes.true_heading ?? e.attributes.heading) !== void 0;
+function Kj(e) {
+	return !Hj(e) && JA(e.attributes.true_heading ?? e.attributes.heading) !== void 0;
 }
-function cj(e) {
-	let t = Object.values(e).filter(aj);
-	return (t.find(sj) ?? t.find((e) => !rj(e)) ?? t[0])?.entity_id;
+function qj(e) {
+	let t = Object.values(e).filter(Wj);
+	return (t.find(Kj) ?? t.find((e) => !Hj(e)) ?? t[0])?.entity_id;
 }
-function lj(e, t) {
+function Jj(e, t) {
 	let n = [], r = /* @__PURE__ */ new Set();
 	for (let i of e) {
-		let e = nj(i);
+		let e = Vj(i);
 		if (!e || r.has(e)) continue;
 		r.add(e);
 		let a = typeof i == "string" ? { entity: i } : i, o = a.entity ? t[a.entity]?.attributes.friendly_name : void 0;
@@ -37752,10 +38148,10 @@ function lj(e, t) {
 	let i = e.map((e) => typeof e == "string" ? { entity: e } : e).filter((e) => e.entity?.includes("*")).map((e) => ({
 		include: tj(e.entity),
 		exclude: [].concat(e.exclude ?? []).map(tj)
-	})), a = (e) => i.some((t) => t.include.test(e) && !t.exclude.some((t) => t.test(e))), o = Object.values(t).filter((e) => oj(e) && !r.has(e.entity_id)).map((e) => ({
+	})), a = (e) => i.some((t) => t.include.test(e) && !t.exclude.some((t) => t.test(e))), o = Object.values(t).filter((e) => Gj(e) && !r.has(e.entity_id)).map((e) => ({
 		id: e.entity_id,
 		name: String(e.attributes.friendly_name || e.entity_id),
-		ais: rj(e),
+		ais: Hj(e),
 		shown: a(e.entity_id)
 	})).sort((e, t) => Number(e.ais) - Number(t.ais) || e.name.localeCompare(t.name));
 	for (let { id: e, name: t, shown: r } of o) n.push({
@@ -37765,11 +38161,11 @@ function lj(e, t) {
 	});
 	return n;
 }
-function uj(e, t) {
-	return e === !0 ? t.map(nj).find((e) => e) : e || void 0;
+function Yj(e, t) {
+	return e === !0 ? t.map(Vj).find((e) => e) : e || void 0;
 }
 // src/history.ts
-function dj(e, t, n, r) {
+function Xj(e, t, n, r) {
 	return e.callWS({
 		type: "history/history_during_period",
 		start_time: n.toISOString(),
@@ -37781,7 +38177,7 @@ function dj(e, t, n, r) {
 		no_attributes: !r
 	});
 }
-function fj(e) {
+function Zj(e) {
 	let t = [];
 	for (let n of e ?? []) {
 		let e = qA(n.a?.latitude, n.a?.longitude);
@@ -37792,7 +38188,7 @@ function fj(e) {
 	}
 	return t;
 }
-function pj(e, t, n = 1500) {
+function Qj(e, t, n = 1500) {
 	let r = [];
 	for (let t of e ?? []) {
 		let e = KA(t.s);
@@ -37821,7 +38217,7 @@ function pj(e, t, n = 1500) {
 	for (let e of r) e.t - s > n && (u(), s = e.t), e.lat !== void 0 && (a = e.lat), e.lon !== void 0 && (o = e.lon), c = e.t, l = !0;
 	return u(), i;
 }
-function mj(e, t) {
+function $j(e, t) {
 	let n = [];
 	for (let r of e) {
 		let e = n[n.length - 1];
@@ -37829,7 +38225,7 @@ function mj(e, t) {
 	}
 	return n;
 }
-function hj(e, t) {
+function eM(e, t) {
 	let n = e;
 	for (; n.length > t && n.length > 4;) {
 		let e = Math.floor(n.length / 2);
@@ -37837,22 +38233,22 @@ function hj(e, t) {
 	}
 	return n;
 }
-function gj(e, t) {
+function tM(e, t) {
 	let n = 0;
 	for (; n < e.length && e[n].t < t;) n++;
 	return n === 0 ? e : e.slice(n);
 }
 // src/icons.ts
-var _j = "<path d=\"M12 5v14M5 12h14\"/>", vj = "<path d=\"M5 12h14\"/>", yj = "<circle cx=\"12\" cy=\"12\" r=\"6\"/><circle cx=\"12\" cy=\"12\" r=\"1.5\" fill=\"currentColor\"/><path d=\"M12 2v4M12 18v4M2 12h4M18 12h4\"/>", bj = "<path d=\"M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5\"/>", xj = "<path d=\"M12 3l9 5-9 5-9-5z\"/><path d=\"M3 13l9 5 9-5\"/>", Sj = "<path d=\"M12 2.5l4 9.5H8z\" fill=\"currentColor\"/><path d=\"M8 12l4 9.5 4-9.5\"/>", Cj = "<path d=\"M6 6l12 12M18 6L6 18\"/>", wj = "<circle cx=\"12\" cy=\"12\" r=\"9\"/><path d=\"M12 11v6\"/><circle cx=\"12\" cy=\"7.5\" r=\"0.6\" fill=\"currentColor\"/>", Tj = "https://server.arcgisonline.com/ArcGIS/rest/services", Ej = "https://services.hydro.gov.au/site1/rest/services", Dj = "Australian Hydrographic Office © Commonwealth of Australia – NOT FOR NAVIGATION", Oj = {
+var nM = "<path d=\"M12 5v14M5 12h14\"/>", rM = "<path d=\"M5 12h14\"/>", iM = "<circle cx=\"12\" cy=\"12\" r=\"6\"/><circle cx=\"12\" cy=\"12\" r=\"1.5\" fill=\"currentColor\"/><path d=\"M12 2v4M12 18v4M2 12h4M18 12h4\"/>", aM = "<path d=\"M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5\"/>", oM = "<path d=\"M12 3l9 5-9 5-9-5z\"/><path d=\"M3 13l9 5 9-5\"/>", sM = "<path d=\"M12 2.5l4 9.5H8z\" fill=\"currentColor\"/><path d=\"M8 12l4 9.5 4-9.5\"/>", cM = "<path d=\"M6 6l12 12M18 6L6 18\"/>", lM = "<circle cx=\"12\" cy=\"12\" r=\"9\"/><path d=\"M12 11v6\"/><circle cx=\"12\" cy=\"7.5\" r=\"0.6\" fill=\"currentColor\"/>", uM = "https://server.arcgisonline.com/ArcGIS/rest/services", dM = "https://services.hydro.gov.au/site1/rest/services", fM = "Australian Hydrographic Office © Commonwealth of Australia – NOT FOR NAVIGATION", pM = {
 	ocean: {
 		name: "Ocean",
-		url: `${Tj}/Ocean/World_Ocean_Base/MapServer/tile/{z}/{y}/{x}`,
+		url: `${uM}/Ocean/World_Ocean_Base/MapServer/tile/{z}/{y}/{x}`,
 		max_native_zoom: 13,
 		attribution: "Esri, GEBCO, NOAA, Garmin"
 	},
 	satellite: {
 		name: "Satellite",
-		url: `${Tj}/World_Imagery/MapServer/tile/{z}/{y}/{x}`,
+		url: `${uM}/World_Imagery/MapServer/tile/{z}/{y}/{x}`,
 		max_native_zoom: 18,
 		attribution: "Esri, Maxar, Earthstar Geographics"
 	},
@@ -37878,27 +38274,27 @@ var _j = "<path d=\"M12 5v14M5 12h14\"/>", vj = "<path d=\"M5 12h14\"/>", yj = "
 		tile_size: 512,
 		attribution: "GEBCO"
 	}
-}, kj = {
+}, mM = {
 	aho_enc: {
 		name: "AHO charts (ENC)",
 		type: "enc",
-		url: `${Ej}/MCS/AHOENCOnline/MapServer/exts/MaritimeChartService/MapServer/export`,
+		url: `${dM}/MCS/AHOENCOnline/MapServer/exts/MaritimeChartService/MapServer/export`,
 		min_zoom: 4,
-		attribution: Dj
+		attribution: fM
 	},
 	aho_paper: {
 		name: "AHO paper charts",
 		type: "arcgis",
-		url: `${Ej}/Basemaps/AHOChartSeries/ImageServer/exportImage`,
+		url: `${dM}/Basemaps/AHOChartSeries/ImageServer/exportImage`,
 		min_zoom: 4,
-		attribution: Dj
+		attribution: fM
 	},
 	aho_simple: {
 		name: "AHO charts (simplified)",
 		type: "arcgis",
-		url: `${Ej}/Basemaps/AHOENCSimplifiedSeries/ImageServer/exportImage`,
+		url: `${dM}/Basemaps/AHOENCSimplifiedSeries/ImageServer/exportImage`,
 		min_zoom: 4,
-		attribution: Dj
+		attribution: fM
 	},
 	noaa_enc: {
 		name: "NOAA charts (USA)",
@@ -37927,12 +38323,12 @@ var _j = "<path d=\"M12 5v14M5 12h14\"/>", vj = "<path d=\"M5 12h14\"/>", yj = "
 		max_native_zoom: 18,
 		attribution: "© OpenSeaMap contributors"
 	}
-}, Aj = [
+}, hM = [
 	"ocean",
 	"satellite",
 	"osm",
 	"dark"
-], jj = [
+], gM = [
 	"aho_enc",
 	{
 		preset: "aho_paper",
@@ -37947,10 +38343,10 @@ var _j = "<path d=\"M12 5v14M5 12h14\"/>", vj = "<path d=\"M5 12h14\"/>", yj = "
 		visible: !1
 	}
 ];
-function Mj(e) {
+function _M(e) {
 	let t = {
-		...Oj,
-		...kj
+		...pM,
+		...mM
 	};
 	if (typeof e == "string") {
 		if (t[e]) return {
@@ -37978,13 +38374,13 @@ function Mj(e) {
 		...e
 	};
 }
-function Nj(e) {
+function vM(e) {
 	return e.type === "enc" || e.type === "arcgis";
 }
-function Pj(e, t) {
+function yM(e, t) {
 	return `${e}${e.includes("?") ? "&" : "?"}${t}`;
 }
-function Fj(e) {
+function bM(e) {
 	let t = e.url;
 	if (e.type === "wms") {
 		let n = String(e.tile_size ?? 256), r = new URLSearchParams({
@@ -37999,23 +38395,23 @@ function Fj(e) {
 			FORMAT: e.format ?? "image/png",
 			TRANSPARENT: String(e.transparent ?? !0)
 		});
-		t = `${Pj(e.url, r)}&BBOX={bbox-epsg-3857}`;
+		t = `${yM(e.url, r)}&BBOX={bbox-epsg-3857}`;
 	}
 	return t.includes("{s}") ? [...e.subdomains ?? "abc"].map((e) => t.replace("{s}", e)) : [t];
 }
-var Ij = {
+var xM = {
 	day: 0,
 	dusk: 2,
 	night: 4
-}, Lj = {
+}, SM = {
 	base: "1",
 	standard: "1,2",
 	all: "1,2,4"
 };
-function Rj(e, t) {
+function CM(e, t) {
 	let n = e.scheme === "auto" ? t ? "night" : "day" : e.scheme ?? "day", r = e.safety_depth ?? 10, i = [
-		["ColorScheme", Ij[n] ?? 0],
-		["DisplayCategory", Lj[e.detail ?? "all"] ?? Lj.all],
+		["ColorScheme", xM[n] ?? 0],
+		["DisplayCategory", SM[e.detail ?? "all"] ?? SM.all],
 		["SafetyContour", r],
 		["SafetyDepth", r],
 		["ShallowContour", Math.min(5, r)],
@@ -38029,7 +38425,7 @@ function Rj(e, t) {
 		})) }
 	} });
 }
-function zj(e, t, n) {
+function wM(e, t, n) {
 	let r = e.type === "enc", i = new URLSearchParams({
 		bbox: t.bbox.map((e) => Math.round(e)).join(","),
 		bboxSR: "3857",
@@ -38038,9 +38434,9 @@ function zj(e, t, n) {
 		format: r ? "png32" : "png",
 		f: "image"
 	});
-	return r && (i.set("transparent", "true"), i.set("dpi", String(Math.round(96 * t.ratio))), i.set("display_params", n)), Pj(e.url, i);
+	return r && (i.set("transparent", "true"), i.set("dpi", String(Math.round(96 * t.ratio))), i.set("display_params", n)), yM(e.url, i);
 }
-async function Bj(e, t, n, r, i) {
+async function TM(e, t, n, r, i) {
 	let a = e.info_properties ?? [], o = new URLSearchParams({
 		service: "WMS",
 		version: "1.1.1",
@@ -38063,27 +38459,27 @@ async function Bj(e, t, n, r, i) {
 		feature_count: "3"
 	});
 	a.length && o.set("propertyName", a.join(","));
-	let s = await fetch(Pj(e.url, o), { signal: i });
+	let s = await fetch(yM(e.url, o), { signal: i });
 	if (!s.ok) throw Error(`HTTP ${s.status}`);
 	return ((await s.json()).features ?? []).map((e) => {
 		let t = e.properties ?? {};
 		return (a.length ? a : Object.keys(t).slice(0, 6)).map((e) => t[e]).filter((e) => e != null && e !== "").map(String);
 	});
 }
-function Vj(e) {
+function EM(e) {
 	return {
 		minzoom: Math.max(0, (e.min_zoom ?? 0) - 1),
 		maxzoom: e.max_zoom === void 0 ? 24 : Math.min(24, e.max_zoom - 1 + 1)
 	};
 }
-var Hj = class {
+var DM = class {
 	constructor(e, t, n, r) {
 		this.map = e, this.id = t, this.cfg = n, this.opts = r, this.visible = r.visible;
 	}
 	add() {
 		let e = this.cfg, t = {
 			type: "raster",
-			tiles: Fj(e),
+			tiles: bM(e),
 			tileSize: e.tile_size ?? 256,
 			maxzoom: e.max_native_zoom ?? 22,
 			scheme: e.tms ? "tms" : "xyz"
@@ -38092,7 +38488,7 @@ var Hj = class {
 			id: this.id,
 			type: "raster",
 			source: this.id,
-			...Vj(e),
+			...EM(e),
 			layout: { visibility: this.visible ? "visible" : "none" },
 			paint: { "raster-opacity": e.opacity ?? 1 }
 		}, this.opts.before());
@@ -38104,7 +38500,7 @@ var Hj = class {
 		this.visible = e, this.map.getLayer(this.id) && this.map.setLayoutProperty(this.id, "visibility", e ? "visible" : "none");
 	}
 	redraw() {}
-}, Uj = 4096, Wj = .25, Gj = .2, Kj = class {
+}, OM = 4096, kM = .25, AM = .2, jM = class {
 	constructor(e, t, n, r) {
 		this.map = e, this.id = t, this.cfg = n, this.opts = r, this._onMoveEnd = () => {
 			window.clearTimeout(this._timer), this._timer = window.setTimeout(() => this._refresh(!1), 150);
@@ -38131,7 +38527,7 @@ var Hj = class {
 	_refresh(e) {
 		let t = this.map;
 		if (!this.visible) return;
-		let n = t.getZoom(), r = Vj(this.cfg);
+		let n = t.getZoom(), r = EM(this.cfg);
 		if (n < r.minzoom || n >= r.maxzoom) {
 			this._show(!1);
 			return;
@@ -38140,15 +38536,15 @@ var Hj = class {
 		let i = t.getCanvas();
 		if (!i.clientWidth || !i.clientHeight) return;
 		let a = t.getBounds(), [o, s] = BA(a.getWest(), a.getSouth()), [c, l] = BA(a.getEast(), a.getNorth());
-		if (!e && this._covered && Math.abs(this._covered.zoom - n) < Gj && o >= this._covered.bbox[0] && s >= this._covered.bbox[1] && c <= this._covered.bbox[2] && l <= this._covered.bbox[3]) return;
-		let u = Math.max(c - o, l - s) * Wj, d = [
+		if (!e && this._covered && Math.abs(this._covered.zoom - n) < AM && o >= this._covered.bbox[0] && s >= this._covered.bbox[1] && c <= this._covered.bbox[2] && l <= this._covered.bbox[3]) return;
+		let u = Math.max(c - o, l - s) * kM, d = [
 			o - u,
 			Math.max(-zA, s - u),
 			c + u,
 			Math.min(zA, l + u)
 		], f = HA(n), p = (d[2] - d[0]) / f, m = (d[3] - d[1]) / f;
 		if (p < 1 || m < 1) return;
-		let h = Math.min(window.devicePixelRatio || 1, 2, Uj / p, Uj / m), g = zj(this.cfg, {
+		let h = Math.min(window.devicePixelRatio || 1, 2, OM / p, OM / m), g = wM(this.cfg, {
 			bbox: d,
 			width: Math.round(p * h),
 			height: Math.round(m * h),
@@ -38181,27 +38577,27 @@ var Hj = class {
 			}
 		}, this.opts.before()));
 	}
-}, qj = 8, Jj = 72;
-function Yj(e) {
+}, MM = 8, NM = 72;
+function PM(e) {
 	if (typeof e == "number") return Number.isFinite(e) && e > 0 ? e : void 0;
 	let t = typeof e == "string" ? /^\s*(\d+(?:\.\d+)?)\s*(px)?\s*$/i.exec(e) : null;
 	return t ? Number(t[1]) : void 0;
 }
-function Xj(e) {
-	let t = Yj(e);
+function FM(e) {
+	let t = PM(e);
 	return t === void 0 ? typeof e == "string" && e.trim() ? e.trim() : "420px" : `${t}px`;
 }
-function Zj(e, t) {
-	let n = e === void 0 ? 420 : Yj(e);
+function IM(e, t) {
+	let n = e === void 0 ? 420 : PM(e);
 	if (n === void 0) return "auto";
-	let r = n + (t ? Jj : 0);
-	return Math.max(4, Math.ceil((r + qj) / 64));
+	let r = n + (t ? NM : 0);
+	return Math.max(4, Math.ceil((r + MM) / 64));
 }
-function Qj(e, t) {
+function LM(e, t) {
 	return e === "panel" || e === "grid" && typeof t == "number";
 }
 // src/styles.ts
-var $j = o`
+var RM = o`
   /* In a sections grid the card's wrappers are inline, so 100% here is the height of the grid cell. */
   :host {
     display: block;
@@ -38322,6 +38718,124 @@ var $j = o`
   .mm-pop-note {
     margin-top: 4px;
     color: #5c6b76;
+  }
+
+  .mm-pop-key::before {
+    content: '';
+    display: inline-block;
+    width: 10px;
+    height: 10px;
+    margin-right: 6px;
+    border-radius: 2px;
+    background: var(--mm-color);
+  }
+  /* Cyclone positions: a filled badge with the category, or a hollow one for a low */
+  .mm-cyclone {
+    cursor: pointer;
+  }
+  .mm-cyclone-dot {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 22px;
+    height: 22px;
+    box-sizing: border-box;
+    border: 2px solid #fff;
+    border-radius: 50%;
+    background: #b3261e;
+    color: #fff;
+    box-shadow: 0 0 0 1px #1d2b36;
+    font-size: 12px;
+    font-weight: 700;
+    line-height: 1;
+  }
+  .mm-cyclone.low .mm-cyclone-dot {
+    background: #1d2b36;
+  }
+  .mm-cyclone.latest .mm-cyclone-dot {
+    width: 28px;
+    height: 28px;
+    font-size: 14px;
+  }
+  .mm-cyclone.crowded,
+  .mm-cyclone.unlabelled .mm-label {
+    display: none;
+  }
+
+  /* One line for each cyclone, between the buttons at the top */
+  .cyclones {
+    position: absolute;
+    z-index: 2;
+    top: 10px;
+    left: 56px;
+    right: 56px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    pointer-events: none;
+  }
+  .cyclone,
+  .cyclone-note {
+    max-width: 100%;
+    box-sizing: border-box;
+    padding: 5px 12px;
+    border: 0;
+    border-left: 4px solid #d9480f;
+    border-radius: 8px;
+    background: var(--mm-surface);
+    color: var(--mm-ink);
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
+    font: inherit;
+    font-size: 12px;
+    line-height: 1.35;
+    text-align: left;
+  }
+  .cyclone {
+    display: flex;
+    flex-wrap: wrap;
+    column-gap: 10px;
+    cursor: pointer;
+    pointer-events: auto;
+  }
+  .cyclone .warn {
+    font-weight: 600;
+  }
+  .cyclone-note {
+    border-left-color: var(--mm-mute);
+  }
+  /* Leaves some of the map to see, however small the card is. */
+  .info.cyclone-panel {
+    max-height: 50%;
+  }
+  .cyclone-info .info-grid {
+    flex-wrap: wrap;
+    overflow: visible;
+  }
+  .cyclone-info {
+    min-height: 0;
+    overflow-y: auto;
+  }
+  .cyclone-info p {
+    margin: 8px 0;
+    line-height: 1.4;
+  }
+  .cyclone-info .mute {
+    color: var(--mm-mute);
+  }
+  .cyclone-info .key {
+    display: inline-block;
+    width: 10px;
+    height: 10px;
+    margin-right: 6px;
+    border-radius: 2px;
+  }
+  .cyclone-info a {
+    color: var(--mm-accent);
+  }
+  .cyclones ~ .loading {
+    top: auto;
+    bottom: 36px;
   }
 
   /* Buttons over the map */
@@ -38574,6 +39088,15 @@ var $j = o`
     }
   }
   @container (max-height: 360px) {
+    /* Below the buttons, which are in a row here, and gone while the panel says the same. */
+    .cyclones {
+      top: 54px;
+      left: 10px;
+      right: 10px;
+    }
+    .wrap:has(.cyclone-panel) .cyclone {
+      display: none;
+    }
     /* Buttons in rows, and the readings on one line that scrolls sideways, so the map stays visible. */
     .tools.left,
     .group {
@@ -38606,7 +39129,7 @@ var $j = o`
       flex: none;
     }
   }
-`, eM = {
+`, zM = {
 	orientation: "north",
 	follow_resume: 0,
 	hours_to_show: 12,
@@ -38615,8 +39138,9 @@ var $j = o`
 	show_info: !0,
 	show_layer_control: !0,
 	show_scale: !0,
-	click_info: !0
-}, tM = ["title", ...Object.keys(eM)], nM = {
+	click_info: !0,
+	cyclones: !0
+}, BM = ["title", ...Object.keys(zM)], VM = {
 	title: "Title",
 	base_layer: "Base map",
 	charts: "Charts shown at start",
@@ -38635,6 +39159,7 @@ var $j = o`
 	show_layer_control: "Layers button",
 	show_scale: "Scale bar",
 	click_info: "Tap the chart for position and zone",
+	cyclones: "Tropical cyclones",
 	tracks: "Tracks",
 	track_width: "Track width (px)",
 	entity: "Entity",
@@ -38649,27 +39174,28 @@ var $j = o`
 	speed_entity: "Speed sensor",
 	latitude_entity: "Latitude sensor",
 	longitude_entity: "Longitude sensor"
-}, rM = {
+}, HM = {
 	height: "Pixels, or a CSS size such as 60vh. Leave empty for 420 px, or for the Layout tab size in a sections dashboard. Changing it replaces a height set in the Layout tab.",
 	follow_resume: "0 keeps following paused until the crosshair is tapped.",
+	cyclones: "BOM’s forecast tracks and warning zones. Needs the BOM Marine integration.",
 	hours_to_show: "0 shows only the track recorded since the card opened."
-}, iM = (e) => e.map(([e, t]) => ({
+}, UM = (e) => e.map(([e, t]) => ({
 	value: e,
 	label: t
-})), aM = (e) => iM(Object.entries(e).map(([e, t]) => [e, t.name ?? e]));
-function oM(e) {
-	if (typeof e == "string") return kj[e] ? e : void 0;
+})), WM = (e) => UM(Object.entries(e).map(([e, t]) => [e, t.name ?? e]));
+function GM(e) {
+	if (typeof e == "string") return mM[e] ? e : void 0;
 	let t = Object.keys(e).filter((e) => e !== "preset" && e !== "visible");
-	return e.preset && kj[e.preset] && t.length === 0 ? e.preset : void 0;
+	return e.preset && mM[e.preset] && t.length === 0 ? e.preset : void 0;
 }
-function sM(e) {
+function KM(e) {
 	let t = {};
 	for (let [n, r] of Object.entries(e)) r != null && r !== "" && (t[n] = r);
 	return t;
 }
-var cM = class extends je {
+var qM = class extends je {
 	constructor(...e) {
-		super(...e), this._label = (e) => nM[e.name] ?? e.name, this._helper = (e) => rM[e.name];
+		super(...e), this._label = (e) => VM[e.name] ?? e.name, this._helper = (e) => HM[e.name];
 	}
 	static {
 		this.properties = {
@@ -38728,7 +39254,7 @@ var cM = class extends je {
 		}));
 	}
 	_followOptions() {
-		let e = lj(this._entities, this.hass?.states ?? {}), t = uj(this._config?.follow, this._entities);
+		let e = Jj(this._entities, this.hass?.states ?? {}), t = Yj(this._config?.follow, this._entities);
 		return t && !e.some((e) => e.value === t) && e.unshift({
 			value: t,
 			label: t,
@@ -38751,26 +39277,26 @@ var cM = class extends je {
 				name: "base_layer",
 				selector: { select: {
 					mode: "dropdown",
-					options: aM(Oj)
+					options: WM(pM)
 				} }
 			},
 			{
 				name: "charts",
 				selector: { select: {
 					multiple: !0,
-					options: aM(kj)
+					options: WM(mM)
 				} }
 			},
 			{
 				name: "chart_options",
 				type: "expandable",
-				title: nM.chart_options,
+				title: VM.chart_options,
 				schema: [
 					{
 						name: "scheme",
 						selector: { select: {
 							mode: "dropdown",
-							options: iM([
+							options: UM([
 								["day", "Day"],
 								["dusk", "Dusk"],
 								["night", "Night"],
@@ -38782,7 +39308,7 @@ var cM = class extends je {
 						name: "detail",
 						selector: { select: {
 							mode: "dropdown",
-							options: iM([
+							options: UM([
 								["base", "Base"],
 								["standard", "Standard"],
 								["all", "All"]
@@ -38814,7 +39340,7 @@ var cM = class extends je {
 						name: "orientation",
 						selector: { select: {
 							mode: "dropdown",
-							options: iM([["north", "North up"], ["heading", "Heading up"]])
+							options: UM([["north", "North up"], ["heading", "Heading up"]])
 						} }
 					},
 					{
@@ -38839,7 +39365,7 @@ var cM = class extends je {
 				name: "size_display",
 				type: "expandable",
 				flatten: !0,
-				title: nM.size_display,
+				title: VM.size_display,
 				schema: [
 					{
 						name: "height",
@@ -38860,6 +39386,10 @@ var cM = class extends je {
 					{
 						name: "click_info",
 						selector: { boolean: {} }
+					},
+					{
+						name: "cyclones",
+						selector: { boolean: {} }
 					}
 				]
 			},
@@ -38867,7 +39397,7 @@ var cM = class extends je {
 				name: "tracks",
 				type: "expandable",
 				flatten: !0,
-				title: nM.tracks,
+				title: VM.tracks,
 				schema: [{
 					type: "grid",
 					name: "",
@@ -38891,7 +39421,7 @@ var cM = class extends je {
 		];
 	}
 	_generalData() {
-		let e = this._config, t = (e.chart_layers ?? jj).filter((e) => typeof e == "string" || e.visible !== !1).map(oM).filter((e) => !!e);
+		let e = this._config, t = (e.chart_layers ?? gM).filter((e) => typeof e == "string" || e.visible !== !1).map(GM).filter((e) => !!e);
 		return {
 			title: e.title,
 			base_layer: typeof e.base_layer == "string" ? e.base_layer : e.base_layer ? void 0 : "ocean",
@@ -38902,17 +39432,17 @@ var cM = class extends je {
 				safety_depth: 10,
 				...e.chart_options
 			},
-			follow: uj(e.follow, this._entities) ?? "none",
-			...Object.fromEntries(Object.entries(eM).map(([t, n]) => [t, e[t] ?? n])),
+			follow: Yj(e.follow, this._entities) ?? "none",
+			...Object.fromEntries(Object.entries(zM).map(([t, n]) => [t, e[t] ?? n])),
 			height: e.height === void 0 ? "" : String(e.height)
 		};
 	}
 	_generalChanged(e) {
 		e.stopPropagation();
 		let t = this._config, n = { ...e.detail.value }, r = { ...t };
-		for (let e of tM) r[e] = n[e];
+		for (let e of BM) r[e] = n[e];
 		n.base_layer !== void 0 && (r.base_layer = n.base_layer);
-		let i = typeof n.height == "string" ? n.height.trim() : "", a = i ? Yj(i) ?? i : void 0;
+		let i = typeof n.height == "string" ? n.height.trim() : "", a = i ? PM(i) ?? i : void 0;
 		if (a !== t.height && t.grid_options?.rows !== void 0) {
 			let { rows: e, ...n } = t.grid_options;
 			r.grid_options = Object.keys(n).length ? n : void 0;
@@ -38920,17 +39450,17 @@ var cM = class extends je {
 		r.height = a;
 		let o = n.follow === "none" ? void 0 : n.follow;
 		r.follow = o;
-		let s = lj(this._entities, this.hass?.states ?? {}).some((e) => e.value === o && !e.listed);
+		let s = Jj(this._entities, this.hass?.states ?? {}).some((e) => e.value === o && !e.listed);
 		o && s && (r.entities = [...this._entities, o]);
-		let c = n.charts ?? [], l = t.chart_layers ?? jj, u = l.filter((e) => !oM(e)), d = l.map(oM), f = [...Object.keys(kj).filter((e) => c.includes(e) || d.includes(e)).map((e) => c.includes(e) ? e : {
+		let c = n.charts ?? [], l = t.chart_layers ?? gM, u = l.filter((e) => !GM(e)), d = l.map(GM), f = [...Object.keys(mM).filter((e) => c.includes(e) || d.includes(e)).map((e) => c.includes(e) ? e : {
 			preset: e,
 			visible: !1
 		}), ...u];
-		r.chart_layers = JSON.stringify(f) === JSON.stringify(jj) ? void 0 : f;
-		let p = sM({ ...n.chart_options });
+		r.chart_layers = JSON.stringify(f) === JSON.stringify(gM) ? void 0 : f;
+		let p = KM({ ...n.chart_options });
 		p.scheme === "day" && delete p.scheme, p.detail === "all" && delete p.detail, p.safety_depth === 10 && delete p.safety_depth, r.chart_options = Object.keys(p).length ? p : void 0, r.base_layer === "ocean" && delete r.base_layer;
-		for (let [e, t] of Object.entries(eM)) r[e] === t && delete r[e];
-		this._emit(sM(r));
+		for (let [e, t] of Object.entries(zM)) r[e] === t && delete r[e];
+		this._emit(KM(r));
 	}
 	_entitySchema(e) {
 		let t = !!e.entity?.includes("*"), n = { entity: { domain: "sensor" } };
@@ -38948,7 +39478,7 @@ var cM = class extends je {
 			type: "expandable",
 			name: "options",
 			flatten: !0,
-			title: nM.options,
+			title: VM.options,
 			schema: [{
 				type: "grid",
 				name: "",
@@ -38961,7 +39491,7 @@ var cM = class extends je {
 						name: "icon",
 						selector: { select: {
 							mode: "dropdown",
-							options: iM([
+							options: UM([
 								["auto", "Automatic"],
 								["vessel", "Vessel"],
 								["dot", "Dot"]
@@ -39003,7 +39533,7 @@ var cM = class extends je {
 	}
 	_entityChanged(e, t) {
 		t.stopPropagation();
-		let n = sM({ ...t.detail.value }), r = !!n.entity?.includes("*");
+		let n = KM({ ...t.detail.value }), r = !!n.entity?.includes("*");
 		n.icon === "auto" && delete n.icon, n.track === !r && delete n.track, n.label === !r && delete n.label;
 		let i = [...this._entities];
 		!n.entity && !n.latitude_entity ? i.splice(e, 1) : i[e] = Object.keys(n).length === 1 && n.entity && !r ? n.entity : n, this._emit({
@@ -39091,9 +39621,9 @@ var cM = class extends je {
     `;
 	}
 };
-customElements.get("marine-map-card-editor") || customElements.define("marine-map-card-editor", cM);
+customElements.get("marine-map-card-editor") || customElements.define("marine-map-card-editor", qM);
 // src/marine-map-card.ts
-var lM = [
+var JM = [
 	"#e53935",
 	"#1e88e5",
 	"#43a047",
@@ -39102,22 +39632,22 @@ var lM = [
 	"#00acc1",
 	"#6d4c41",
 	"#3949ab"
-], uM = "#455a64", dM = /^[#\w(),.\s%-]+$/, fM = ["true_heading", "heading"], pM = [
+], YM = "#455a64", XM = /^[#\w(),.\s%-]+$/, ZM = ["true_heading", "heading"], QM = [
 	"course",
 	"cog",
 	"course_over_ground"
-], mM = [
+], $M = [
 	"speed",
 	"sog",
 	"speed_over_ground"
-], hM = [
+], eN = [
 	"mmsi",
 	"callsign",
 	"ship_type",
 	"nav_status",
 	"destination"
-], gM = .5, _M = 10, vM = 1.5, yM = 12, bM = 13, xM = 19, SM = [-25, 134], CM = "mm-tracks", wM = "mm-tracks-casing";
-function TM(e, t) {
+], tN = .5, nN = 10, rN = 1.5, iN = 12, aN = 13, oN = 19, sN = [-25, 134], cN = "mm-tracks", lN = "mm-tracks-casing", uN = "Cyclone tracks © Bureau of Meteorology", dN = 2 ** 31 - 1;
+function fN(e, t) {
 	if (!e || typeof e != "string" && typeof e != "object") throw Error(`Entity ${t + 1} is not valid`);
 	let n = typeof e == "string" ? { entity: e } : { ...e }, r = !!(n.latitude_entity || n.longitude_entity);
 	if (r && !(n.latitude_entity && n.longitude_entity)) throw Error(`Entity ${t + 1}: set both latitude_entity and longitude_entity`);
@@ -39133,22 +39663,22 @@ function TM(e, t) {
 		exclude: [].concat(n.exclude ?? []).map(tj)
 	};
 }
-function EM(e, t) {
-	return e && dM.test(e) ? e : t;
+function pN(e, t) {
+	return e && XM.test(e) ? e : t;
 }
-function DM(e) {
+function mN(e) {
 	if (e === "mmsi") return "MMSI";
 	let t = e.replace(/_/g, " ");
 	return t.charAt(0).toUpperCase() + t.slice(1);
 }
-function OM(e, t) {
+function hN(e, t) {
 	return `<svg viewBox="0 0 24 24">${e === "vessel" ? `<path d="M12 1.5c3.2 3.9 5 8 5 12.6V21a1.5 1.5 0 0 1-1.5 1.5h-7A1.5 1.5 0 0 1 7 21v-6.9c0-4.6 1.8-8.7 5-12.6z" fill="${t}" stroke="#fff" stroke-width="1.5" stroke-linejoin="round"/>` : `<circle cx="12" cy="12" r="7" fill="${t}" stroke="#fff" stroke-width="2"/>`}</svg>`;
 }
-var kM = !1;
-function AM() {
-	kM || (kM = !0, MA(URL.createObjectURL(new Blob([PA], { type: "text/javascript" }))));
+var gN = !1;
+function _N() {
+	gN || (gN = !0, MA(URL.createObjectURL(new Blob([PA], { type: "text/javascript" }))));
 }
-var jM = class extends je {
+var vN = class extends je {
 	static {
 		this.properties = {
 			layout: {
@@ -39162,20 +39692,21 @@ var jM = class extends je {
 			_busy: { state: !0 },
 			_layersOpen: { state: !0 },
 			_layerState: { state: !0 },
-			_error: { state: !0 }
+			_error: { state: !0 },
+			_cyclone: { state: !0 }
 		};
 	}
 	static {
-		this.styles = [a(NA), $j];
+		this.styles = [a(NA), RM];
 	}
 	constructor() {
-		super(), this._configJson = "", this._specs = [], this._items = /* @__PURE__ */ new Map(), this._itemsDirty = !0, this._lastResolve = 0, this._generation = 0, this._ready = !1, this._bases = [], this._overlays = [], this._tracksOn = !0, this._hiddenGroups = /* @__PURE__ */ new Set(), this._tracksDirty = !1, this._darkMode = !1, this._viewReady = !1, this._historyQueue = /* @__PURE__ */ new Set(), this._selected = null, this._follow = null, this._headingUp = !1, this._busy = !1, this._layersOpen = !1, this._layerState = 0;
+		super(), this._configJson = "", this._specs = [], this._items = /* @__PURE__ */ new Map(), this._itemsDirty = !0, this._lastResolve = 0, this._generation = 0, this._ready = !1, this._bases = [], this._overlays = [], this._tracksOn = !0, this._hiddenGroups = /* @__PURE__ */ new Set(), this._tracksDirty = !1, this._darkMode = !1, this._viewReady = !1, this._historyQueue = /* @__PURE__ */ new Set(), this._cycloneFeed = new Oj(() => this._cyclonesChanged()), this._cyclonesOn = !0, this._selected = null, this._follow = null, this._headingUp = !1, this._busy = !1, this._layersOpen = !1, this._layerState = 0, this._cyclone = null;
 	}
 	static getConfigElement() {
 		return document.createElement("marine-map-card-editor");
 	}
 	static getStubConfig(e) {
-		let t = cj(e?.states ?? {});
+		let t = qj(e?.states ?? {});
 		return {
 			entities: t ? [t] : [],
 			follow: !!t
@@ -39193,25 +39724,25 @@ var jM = class extends je {
 		if (!e || typeof e != "object") throw Error("Invalid configuration");
 		let t = e.entities ?? [];
 		if (!Array.isArray(t)) throw Error("\"entities\" must be a list");
-		let n = t.map(TM);
-		e.base_layer !== void 0 && Mj(e.base_layer), (e.base_layers ?? []).forEach(Mj), (e.chart_layers ?? []).forEach(Mj);
+		let n = t.map(fN);
+		e.base_layer !== void 0 && _M(e.base_layer), (e.base_layers ?? []).forEach(_M), (e.chart_layers ?? []).forEach(_M);
 		let r = JSON.stringify(e);
-		r !== this._configJson && (this._configJson = r, this._config = e, this._specs = n, this._follow = this._defaultFollow(), this._selected = this._follow, this._headingUp = e.orientation === "heading", this._tracksOn = !0, this._hiddenGroups.clear(), this._ready && this._rebuild());
+		r !== this._configJson && (this._configJson = r, this._config = e, this._specs = n, this._follow = this._defaultFollow(), this._selected = this._follow, this._headingUp = e.orientation === "heading", this._tracksOn = !0, this._cyclonesOn = !0, this._hiddenGroups.clear(), this._ready && this._rebuild());
 	}
 	getCardSize() {
-		return Math.ceil((Yj(this._config?.height) ?? 420) / 50) + +!!this._config?.title;
+		return Math.ceil((PM(this._config?.height) ?? 420) / 50) + +!!this._config?.title;
 	}
 	getGridOptions() {
 		return {
 			columns: "full",
-			rows: Zj(this._config?.height, !!this._config?.title),
+			rows: IM(this._config?.height, !!this._config?.title),
 			min_columns: 6,
 			min_rows: 4
 		};
 	}
 	_fills() {
 		let e = this._config?.grid_options?.rows ?? this.getGridOptions().rows;
-		return Qj(this.layout, e);
+		return LM(this.layout, e);
 	}
 	connectedCallback() {
 		super.connectedCallback(), this.hasUpdated && !this._map && this._config && (this._error = void 0, this._initMap());
@@ -39225,13 +39756,13 @@ var jM = class extends je {
 		let t = this._fills();
 		return me`
       <ha-card .header=${e.title}>
-        <div class=${t ? "wrap fill" : "wrap"} style=${t ? "" : `--mm-height:${Xj(e.height)}`}>
+        <div class=${t ? "wrap fill" : "wrap"} style=${t ? "" : `--mm-height:${FM(e.height)}`}>
           <div id="map"></div>
           ${this._error ? me`<div class="error">${this._error}</div>` : j}
           <div class="tools left">
             <div class="group">
-              ${this._button("Zoom in", _j, () => this._map?.zoomIn())}
-              ${this._button("Zoom out", vj, () => this._map?.zoomOut())}
+              ${this._button("Zoom in", nM, () => this._map?.zoomIn())}
+              ${this._button("Zoom out", rM, () => this._map?.zoomOut())}
             </div>
             <div class="group">
               <button
@@ -39240,21 +39771,22 @@ var jM = class extends je {
                 aria-pressed=${this._headingUp}
                 @click=${() => this._toggleOrientation()}
               >
-                <span class="needle">${this._icon(Sj)}</span>
+                <span class="needle">${this._icon(sM)}</span>
               </button>
-              ${this._button(this._follow ? "Stop following" : "Follow vessel", yj, () => this._toggleFollow(), !!this._follow)}
-              ${this._button("Show all vessels", bj, () => this._fitAll())}
+              ${this._button(this._follow ? "Stop following" : "Follow vessel", iM, () => this._toggleFollow(), !!this._follow)}
+              ${this._button("Show all vessels", aM, () => this._fitAll())}
             </div>
           </div>
           ${e.show_layer_control === !1 ? j : me`<div class="tools right">
                 <div class="group">
-                  ${this._button("Layers", xj, () => this._layersOpen = !this._layersOpen, this._layersOpen)}
+                  ${this._button("Layers", oM, () => this._layersOpen = !this._layersOpen, this._layersOpen)}
                 </div>
               </div>`}
+          ${this._renderCyclones()}
           ${this._layersOpen ? this._renderLayers() : j}
           ${this._busy ? me`<div class="loading">Loading chart…</div>` : j}
           <div class="attrib" title=${this._attribution()}>${this._attribution()}</div>
-          ${this._renderInfo()}
+          ${this._renderCycloneInfo() ?? this._renderInfo()}
         </div>
       </ha-card>
     `;
@@ -39279,7 +39811,7 @@ var jM = class extends je {
 	_attribution() {
 		this._layerState;
 		let e = [...this._bases, ...this._overlays].filter((e) => e.visible && e.cfg.attribution).map((e) => e.cfg.attribution);
-		return [...new Set(e)].join(" · ");
+		return this._cyclonesOn && this._currentCyclones().length && e.push(uN), [...new Set(e)].join(" · ");
 	}
 	_renderLayers() {
 		this._layerState;
@@ -39309,6 +39841,14 @@ var jM = class extends je {
           />
           Tracks
         </label>
+        ${this._cycloneFeed.state.data?.followed ? me`<label>
+              <input
+                type="checkbox"
+                .checked=${this._cyclonesOn}
+                @change=${(e) => this._setCyclones(e.target.checked)}
+              />
+              Tropical cyclones${this._cycloneFeed.state.data.complete && !this._currentCyclones().length ? " (none now)" : ""}
+            </label>` : j}
         ${e.map((e) => me`<label>
             <input
               type="checkbox"
@@ -39330,9 +39870,9 @@ var jM = class extends je {
 		n && n !== e && n.pos && e.pos && t.push([`From ${n.name}`, `${ej(WA(n.pos, e.pos))} · ${$A(GA(n.pos, e.pos))}`]);
 		let r = e.cfg.entity ? this._hass?.states[e.cfg.entity]?.attributes : void 0;
 		if (r) {
-			for (let n of e.cfg.attributes ?? hM) {
+			for (let n of e.cfg.attributes ?? eN) {
 				let e = r[n];
-				e != null && e !== "" && t.push([DM(n), String(e)]);
+				e != null && e !== "" && t.push([mN(n), String(e)]);
 			}
 			!e.cfg.attributes && KA(r.length) !== void 0 && KA(r.beam) !== void 0 && t.push(["Size", `${r.length} × ${r.beam} m`]);
 		}
@@ -39343,9 +39883,9 @@ var jM = class extends je {
         <div class="info-head">
           <span class="swatch" style="background:${e.color}"></span>
           <span class="info-name">${e.name}</span>
-          ${this._button(i ? "Stop following" : "Follow", yj, () => this._setFollow(i ? null : e.key), i)}
-          ${e.cfg.entity ? this._button("Details", wj, () => this._moreInfo(e.cfg.entity)) : j}
-          ${this._button("Close", Cj, () => this._selected = null)}
+          ${this._button(i ? "Stop following" : "Follow", iM, () => this._setFollow(i ? null : e.key), i)}
+          ${e.cfg.entity ? this._button("Details", lM, () => this._moreInfo(e.cfg.entity)) : j}
+          ${this._button("Close", cM, () => this._selected = null)}
         </div>
         <div class="info-grid">
           ${e.pos ? t.map(([e, t]) => me`<div class="field"><span class="k">${e}</span><span class="v">${t}</span></div>`) : me`<div class="field"><span class="v">No position</span></div>`}
@@ -39372,8 +39912,8 @@ var jM = class extends je {
 	_initMap() {
 		let e = this.renderRoot.querySelector("#map"), t = this._config;
 		if (!e || !t || this._map) return;
-		AM();
-		let n = this._hass?.config, r = t.center ?? (n?.latitude === void 0 ? SM : [n.latitude, n.longitude ?? 0]), i;
+		_N();
+		let n = this._hass?.config, r = t.center ?? (n?.latitude === void 0 ? sN : [n.latitude, n.longitude ?? 0]), i;
 		try {
 			i = new cA({
 				container: e,
@@ -39387,9 +39927,9 @@ var jM = class extends je {
 					}]
 				},
 				center: [r[1], r[0]],
-				zoom: (t.default_zoom ?? bM) - 1,
+				zoom: (t.default_zoom ?? aN) - 1,
 				minZoom: 1,
-				maxZoom: xM - 1,
+				maxZoom: oN - 1,
 				attributionControl: !1,
 				maxPitch: 0,
 				dragRotate: !1,
@@ -39414,7 +39954,7 @@ var jM = class extends je {
 		});
 	}
 	_destroyMap() {
-		this._generation++, window.clearTimeout(this._resumeTimer), window.clearTimeout(this._historyTimer), this._historyTimer = void 0, this._infoAbort?.abort();
+		this._generation++, window.clearTimeout(this._resumeTimer), window.clearTimeout(this._historyTimer), this._historyTimer = void 0, window.clearTimeout(this._expiryTimer), this._cycloneFeed.stop(), this._cycloneLayer = void 0, this._infoAbort?.abort();
 		for (let e of this._items.values()) this._destroyItem(e);
 		this._items.clear(), this._historyQueue.clear(), this._itemsDirty = !0, this._bases = [], this._overlays = [], this._popup = void 0, this._scale = void 0, this._map?.remove(), this._map = void 0, this._ready = !1, this._viewReady = !1, this._busy = !1;
 	}
@@ -39423,10 +39963,10 @@ var jM = class extends je {
 		if (!e || !t || !this._ready) return;
 		this._generation++;
 		for (let e of this._items.values()) this._destroyItem(e);
-		this._items.clear(), this._historyQueue.clear(), this._itemsDirty = !0, this._popup?.remove();
+		this._items.clear(), this._historyQueue.clear(), this._itemsDirty = !0, this._popup?.remove(), this._cycloneLayer?.remove(), this._cycloneLayer = void 0;
 		for (let e of [...this._bases, ...this._overlays]) e.remove();
-		for (let t of [CM, wM]) e.getLayer(t) && e.removeLayer(t);
-		e.getSource(CM) && e.removeSource(CM), this._scale && e.removeControl(this._scale), this._scale = void 0, e.addSource(CM, {
+		for (let t of [cN, lN]) e.getLayer(t) && e.removeLayer(t);
+		e.getSource(cN) && e.removeSource(cN), this._scale && e.removeControl(this._scale), this._scale = void 0, e.addSource(cN, {
 			type: "geojson",
 			data: {
 				type: "FeatureCollection",
@@ -39435,9 +39975,9 @@ var jM = class extends je {
 		});
 		let n = t.track_width ?? 3, r = this._tracksOn ? "visible" : "none";
 		e.addLayer({
-			id: wM,
+			id: lN,
 			type: "line",
-			source: CM,
+			source: cN,
 			layout: {
 				"line-join": "round",
 				"line-cap": "round",
@@ -39449,9 +39989,9 @@ var jM = class extends je {
 				"line-opacity": .55
 			}
 		}), e.addLayer({
-			id: CM,
+			id: cN,
 			type: "line",
-			source: CM,
+			source: cN,
 			layout: {
 				"line-join": "round",
 				"line-cap": "round",
@@ -39462,22 +40002,30 @@ var jM = class extends je {
 				"line-width": n,
 				"line-opacity": .9
 			}
-		});
-		let i = (t.base_layers ?? Aj).map(Mj), a = i[0];
+		}), t.cyclones === !1 ? this._cycloneFeed.stop() : (this._cycloneLayer = new zj(e, {
+			before: lN,
+			label: (e) => Ej(e.t, this._hass, {
+				weekday: "short",
+				hour: "numeric",
+				minute: "2-digit"
+			}),
+			onSelect: (e, t) => this._showCyclone(e, t)
+		}), this._cycloneLayer.add(), this._cyclonesChanged());
+		let i = this._cycloneLayer ? Aj : lN, a = (t.base_layers ?? hM).map(_M), o = a[0];
 		if (t.base_layer !== void 0) {
-			let e = Mj(t.base_layer);
-			a = i.find((t) => t.name === e.name), a || (a = e, i.unshift(e));
+			let e = _M(t.base_layer);
+			o = a.find((t) => t.name === e.name), o || (o = e, a.unshift(e));
 		}
-		let o = (t.chart_layers ?? jj).map(Mj), s = [], c = (n, r, i) => {
-			let a = {
-				visible: i,
-				before: () => s.slice(s.findIndex((e) => e.id === r) + 1).find((t) => e.getLayer(t.id))?.id ?? wM,
-				displayParams: () => Rj(t.chart_options ?? {}, this._darkMode)
-			}, o = Nj(n) ? new Kj(e, r, n, a) : new Hj(e, r, n, a);
-			return s.push(o), o;
+		let s = (t.chart_layers ?? gM).map(_M), c = [], l = (n, r, a) => {
+			let o = {
+				visible: a,
+				before: () => c.slice(c.findIndex((e) => e.id === r) + 1).find((t) => e.getLayer(t.id))?.id ?? i,
+				displayParams: () => CM(t.chart_options ?? {}, this._darkMode)
+			}, s = vM(n) ? new jM(e, r, n, o) : new DM(e, r, n, o);
+			return c.push(s), s;
 		};
-		this._bases = i.map((e, t) => c(e, `mm-base-${t}`, e === a)), this._overlays = o.map((e, t) => c(e, `mm-chart-${t}`, e.visible !== !1));
-		for (let e of s) e.add();
+		this._bases = a.map((e, t) => l(e, `mm-base-${t}`, e === o)), this._overlays = s.map((e, t) => l(e, `mm-chart-${t}`, e.visible !== !1));
+		for (let e of c) e.add();
 		t.show_scale !== !1 && (this._scale = new SA({
 			unit: "nautical",
 			maxWidth: 110
@@ -39492,7 +40040,7 @@ var jM = class extends je {
 	}
 	_setTracks(e) {
 		this._tracksOn = e;
-		for (let t of [CM, wM]) this._map?.getLayer(t) && this._map.setLayoutProperty(t, "visibility", e ? "visible" : "none");
+		for (let t of [cN, lN]) this._map?.getLayer(t) && this._map.setLayoutProperty(t, "visibility", e ? "visible" : "none");
 		this._layerState++;
 	}
 	_setGroup(e, t) {
@@ -39529,7 +40077,7 @@ var jM = class extends je {
 				key: e,
 				spec: n,
 				cfg: r,
-				color: EM(r.color, n.wildcard ? uM : lM[n.index % lM.length]),
+				color: pN(r.color, n.wildcard ? YM : JM[n.index % JM.length]),
 				size: Math.min(64, Math.max(10, r.size ?? (n.wildcard ? 20 : 28))),
 				watch: [
 					r.entity,
@@ -39555,6 +40103,7 @@ var jM = class extends je {
 	_sync(e = !1) {
 		let t = this._hass;
 		if (!t || !this._map || !this._ready || !this._config) return;
+		this._cycloneLayer && this._cycloneFeed.start(t);
 		let n = this._specs.some((e) => e.wildcard);
 		(this._itemsDirty || n && Date.now() - this._lastResolve > 5e3) && this._resolveItems();
 		let r = !1;
@@ -39578,10 +40127,10 @@ var jM = class extends je {
 		if (e.name = r.name ?? a.friendly_name ?? r.entity ?? e.key, r.speed_entity) {
 			let t = n.states[r.speed_entity];
 			e.speedKn = XA(KA(t?.state), t?.attributes.unit_of_measurement ?? r.speed_unit);
-		} else e.speedKn = XA((r.speed_attribute ? [r.speed_attribute] : mM).map((e) => KA(a[e])).find((e) => e !== void 0), r.speed_unit);
+		} else e.speedKn = XA((r.speed_attribute ? [r.speed_attribute] : $M).map((e) => KA(a[e])).find((e) => e !== void 0), r.speed_unit);
 		let o = (e) => e.map((e) => JA(a[e])).find((e) => e !== void 0);
-		e.hdg = r.heading_entity ? JA(n.states[r.heading_entity]?.state) : o(r.heading_attribute ? [r.heading_attribute] : fM);
-		let s = r.course_entity ? JA(n.states[r.course_entity]?.state) : o(pM), c, l;
+		e.hdg = r.heading_entity ? JA(n.states[r.heading_entity]?.state) : o(r.heading_attribute ? [r.heading_attribute] : ZM);
+		let s = r.course_entity ? JA(n.states[r.course_entity]?.state) : o(QM), c, l;
 		if (r.latitude_entity && r.longitude_entity) {
 			let i = n.states[r.latitude_entity], a = n.states[r.longitude_entity];
 			c = qA(i?.state, a?.state), i && a && (l = Math.max(Date.parse(i.last_updated), Date.parse(a.last_updated))), c && e.pos && (c.lat !== e.pos.lat || c.lon !== e.pos.lon) && !t && (e.pairTimer ||= window.setTimeout(() => {
@@ -39590,7 +40139,7 @@ var jM = class extends je {
 		} else i && (c = qA(a.latitude, a.longitude), l = Date.parse(i.last_updated));
 		let u = !!c && (!e.pos || c.lat !== e.pos.lat || c.lon !== e.pos.lon);
 		e.pos = c, e.posTime = c ? l : void 0, u && c && this._tracked(e) && this._appendTrack(e, c, l || Date.now()), e.cog = s ?? e.derivedCourse;
-		let d = e.speedKn === void 0 || e.speedKn >= gM;
+		let d = e.speedKn === void 0 || e.speedKn >= tN;
 		e.heading = e.hdg ?? (d ? e.cog : e.heading), this._renderMarker(e);
 	}
 	_renderMarker(e) {
@@ -39609,20 +40158,23 @@ var jM = class extends je {
 				e.className = "mm-label", n.append(e);
 			}
 			n.tabIndex = 0, n.setAttribute("role", "button"), n.addEventListener("click", (t) => {
-				t.stopPropagation(), this._selected = e.key;
+				t.stopPropagation(), this._select(e);
 			}), n.addEventListener("keydown", (t) => {
-				(t.key === "Enter" || t.key === " ") && (t.preventDefault(), t.stopPropagation(), this._selected = e.key);
+				(t.key === "Enter" || t.key === " ") && (t.preventDefault(), t.stopPropagation(), this._select(e));
 			}), e.el = n, e.shape = void 0, e.marker = new bA({
 				element: n,
 				anchor: "center"
 			}).setLngLat([e.pos.lon, e.pos.lat]).addTo(t);
 		} else e.marker.setLngLat([e.pos.lon, e.pos.lat]);
 		let n = e.el, r = n.firstElementChild, i = e.cfg.icon ?? "auto", a = i === "vessel" || i === "auto" && e.heading !== void 0 ? "vessel" : "dot";
-		a !== e.shape && (e.shape = a, r.innerHTML = OM(a, e.color)), r.style.transform = `rotate(${Math.round((e.heading ?? 0) - t.getBearing())}deg)`;
+		a !== e.shape && (e.shape = a, r.innerHTML = hN(a, e.color)), r.style.transform = `rotate(${Math.round((e.heading ?? 0) - t.getBearing())}deg)`;
 		let o = this._selected === e.key;
 		n.classList.toggle("selected", o), n.style.zIndex = o ? "3" : e.spec.wildcard ? "1" : "2";
 		let s = n.querySelector(".mm-label");
 		s && s.textContent !== e.name && (s.textContent = e.name), n.getAttribute("aria-label") !== e.name && n.setAttribute("aria-label", e.name);
+	}
+	_select(e) {
+		this._cyclone = null, this._selected = e.key;
 	}
 	_onRotate() {
 		let e = this._map;
@@ -39642,14 +40194,14 @@ var jM = class extends je {
 		return Math.max(100, this._config?.max_track_points ?? 5e3);
 	}
 	_hours() {
-		return Math.max(0, this._config?.hours_to_show ?? yM);
+		return Math.max(0, this._config?.hours_to_show ?? iN);
 	}
 	_appendTrack(e, t, n) {
 		let r = e.track[e.track.length - 1];
 		if (r) {
 			let n = WA(r, t);
 			if (n < this._minDistance()) return;
-			n >= _M && (e.derivedCourse = GA(r, t));
+			n >= nN && (e.derivedCourse = GA(r, t));
 		}
 		e.track.push({
 			lat: t.lat,
@@ -39657,15 +40209,15 @@ var jM = class extends je {
 			t: n
 		});
 		let i = this._hours();
-		i > 0 && (e.track = gj(e.track, Date.now() - i * 36e5)), e.track = hj(e.track, this._maxPoints()), this._tracksDirty = !0;
+		i > 0 && (e.track = tM(e.track, Date.now() - i * 36e5)), e.track = eM(e.track, this._maxPoints()), this._tracksDirty = !0;
 	}
 	_flushTracks() {
 		this._tracksDirty = !1;
-		let e = this._map?.getSource(CM);
+		let e = this._map?.getSource(cN);
 		if (!e) return;
 		let t = [...this._items.values()].filter((e) => e.track.length >= 2).map((e) => ({
 			type: "Feature",
-			properties: { color: EM(e.cfg.track_color, e.color) },
+			properties: { color: pN(e.cfg.track_color, e.color) },
 			geometry: {
 				type: "LineString",
 				coordinates: e.track.map((e) => [e.lon, e.lat])
@@ -39687,19 +40239,19 @@ var jM = class extends je {
 		if (this._historyQueue.clear(), !n.length) return;
 		let r = /* @__PURE__ */ new Date(Date.now() - this._hours() * 36e5), i = (e) => !!e.cfg.latitude_entity, a = n.filter((e) => !i(e)).map((e) => e.cfg.entity), o = n.filter(i).flatMap((e) => [e.cfg.latitude_entity, e.cfg.longitude_entity]), s = {}, c = {};
 		try {
-			[s, c] = await Promise.all([a.length ? dj(e, a, r, !0) : {}, o.length ? dj(e, o, r, !1) : {}]);
+			[s, c] = await Promise.all([a.length ? Xj(e, a, r, !0) : {}, o.length ? Xj(e, o, r, !1) : {}]);
 		} catch (e) {
 			console.warn("marine-map-card: could not load track history", e);
 			return;
 		}
 		if (t === this._generation) {
 			for (let e of n) {
-				let t = i(e) ? pj(c[e.cfg.latitude_entity], c[e.cfg.longitude_entity]) : fj(s[e.cfg.entity]);
+				let t = i(e) ? Qj(c[e.cfg.latitude_entity], c[e.cfg.longitude_entity]) : Zj(s[e.cfg.entity]);
 				if (!t.length) continue;
 				let n = t[t.length - 1].t, r = e.track.filter((e) => e.t > n);
-				if (e.track = hj(mj(t.concat(r), this._minDistance()), this._maxPoints()), this._tracksDirty = !0, e.derivedCourse === void 0 && e.track.length >= 2) {
+				if (e.track = eM($j(t.concat(r), this._minDistance()), this._maxPoints()), this._tracksDirty = !0, e.derivedCourse === void 0 && e.track.length >= 2) {
 					let [t, n] = e.track.slice(-2);
-					WA(t, n) >= _M && (e.derivedCourse = GA(t, n));
+					WA(t, n) >= nN && (e.derivedCourse = GA(t, n));
 				}
 				this._updateItem(e, !0);
 			}
@@ -39731,7 +40283,7 @@ var jM = class extends je {
 		let r = this._follow ? this._items.get(this._follow) : void 0;
 		r?.pos ? (e.jumpTo({
 			center: [r.pos.lon, r.pos.lat],
-			zoom: (t.default_zoom ?? bM) - 1
+			zoom: (t.default_zoom ?? aN) - 1
 		}), this._viewReady = !0) : this._fitAll(!1) && (this._viewReady = !0);
 	}
 	_updateCamera() {
@@ -39744,7 +40296,7 @@ var jM = class extends je {
 		}
 		if (this._headingUp) {
 			let n = this._referenceItem()?.heading;
-			n !== void 0 && Math.abs(UA(n, e.getBearing())) >= vM && (t.bearing = n);
+			n !== void 0 && Math.abs(UA(n, e.getBearing())) >= rN && (t.bearing = n);
 		}
 		(t.center || t.bearing !== void 0) && e.easeTo({
 			...t,
@@ -39766,7 +40318,7 @@ var jM = class extends je {
 		let r = n.map((e) => e.pos.lon), i = n.map((e) => e.pos.lat);
 		return t.fitBounds([[Math.min(...r), Math.min(...i)], [Math.max(...r), Math.max(...i)]], {
 			padding: 60,
-			maxZoom: (this._config?.default_zoom ?? bM) - 1,
+			maxZoom: (this._config?.default_zoom ?? aN) - 1,
 			bearing: t.getBearing(),
 			animate: e
 		}), !0;
@@ -39798,6 +40350,132 @@ var jM = class extends je {
 			composed: !0
 		}));
 	}
+	_currentCyclones() {
+		return this._cycloneLayer ? dj(this._cycloneFeed.state.data?.tracks ?? [], Date.now()) : [];
+	}
+	_setCyclones(e) {
+		this._cyclonesOn = e, this._cyclonesChanged();
+	}
+	_cyclonesChanged() {
+		let e = this._currentCyclones();
+		this._cycloneLayer?.show(this._cyclonesOn ? e : []), window.clearTimeout(this._expiryTimer);
+		let t = fj(e, Date.now());
+		t !== void 0 && (this._expiryTimer = window.setTimeout(() => this._cyclonesChanged(), Math.min(dN, t - Date.now() + 1e3))), this._layerState++;
+	}
+	_renderCyclones() {
+		this._layerState;
+		let { data: e, unreadable: t } = this._cycloneFeed.state;
+		if (!this._cycloneLayer || !this._cyclonesOn) return j;
+		if (t) return me`<div class="cyclones">
+        <div class="cyclone-note">Cyclone data can’t be read. Update this card.</div>
+      </div>`;
+		if (!e?.followed) return j;
+		let n = this._currentCyclones();
+		return e.complete && !n.length ? j : me`
+      <div class="cyclones">
+        ${n.map((e) => {
+			let t = wj(e.next_issue), n = Tj(e);
+			return me`<button class="cyclone" title="Show on the map" @click=${() => this._goToCyclone(e)}>
+            <b>${e.name ?? "Tropical system"}</b>
+            <span>${e.issued ? `Issued ${this._cycloneTime(e.issued)}` : "Issue time not known"}</span>
+            ${t ? me`<span>Next by ${t}</span>` : j}
+            ${n ? me`<span class="warn">${n}</span>` : j}
+          </button>`;
+		})}
+        ${e.complete ? j : me`<div class="cyclone-note">
+              ${n.length ? "There may be more cyclone warnings than shown" : "Cyclone warnings couldn’t be checked"}
+            </div>`}
+      </div>
+    `;
+	}
+	_cycloneTime(e) {
+		return Ej(e, this._hass, {
+			weekday: "short",
+			hour: "numeric",
+			minute: "2-digit"
+		});
+	}
+	async _goToCyclone(e) {
+		this._showCyclone(e, pj(e)[0]), await this.updateComplete;
+		let t = this._map, n = yj(e);
+		if (!t || !n) return;
+		this._setFollow(null);
+		let r = t.getCanvas().clientHeight, i = this.renderRoot.querySelector(".info")?.offsetHeight ?? 0;
+		t.fitBounds(n, {
+			padding: {
+				top: 50,
+				left: 50,
+				right: 50,
+				bottom: Math.min(i + 50, r - 120)
+			},
+			bearing: t.getBearing()
+		});
+	}
+	_showCyclone(e, t) {
+		this._popup?.remove(), this._cyclone = {
+			id: e.id,
+			t: t?.t
+		};
+	}
+	_renderCycloneInfo() {
+		this._layerState;
+		let e = this._cyclonesOn ? this._cyclone : null, t = e && this._currentCyclones().find((t) => t.id === e.id);
+		if (!e || !t) return;
+		let n = pj(t), r = n.find((t) => t.t === e.t) ?? n[0], i = [];
+		if (r) {
+			let e = {
+				lat: r.lat,
+				lon: r.lon
+			}, a = Ej(r.t, this._hass, {
+				weekday: "short",
+				day: "numeric",
+				month: "short",
+				hour: "numeric",
+				minute: "2-digit",
+				timeZoneName: "short"
+			});
+			i.push([r === n[0] ? "Found" : "Forecast for", a]), i.push(["Strength", Sj(r.category)]), i.push(["Position", QA(e)]), r.uncertainty_km && i.push(["Within", ej(r.uncertainty_km * 1e3)]);
+			let o = this._referenceItem();
+			if (o?.pos) {
+				let t = `${ej(WA(o.pos, e))} · ${$A(GA(o.pos, e))}`;
+				i.push([`From ${o.name}`, t]);
+			}
+			r === n[0] && t.movement && i.push(["Moving", t.movement]);
+		}
+		i.push(["Issued", t.issued ? this._cycloneTime(t.issued) : "Not known"]);
+		let a = t.areas.filter((e) => e.level !== "likely_track");
+		return me`
+      <div class="info cyclone-panel">
+        <div class="info-head">
+          <span class="info-name">${t.name ?? "Tropical system"}</span>
+          ${this._button("Close", cM, () => this._cyclone = null)}
+        </div>
+        <div class="cyclone-info">
+          ${t.headline ? me`<p>${t.headline}</p>` : j}
+          <div class="info-grid">
+            ${i.map(([e, t]) => me`<div class="field"><span class="k">${e}</span><span class="v">${t}</span></div>`)}
+          </div>
+          ${a.map((e) => {
+			let { name: t, color: n } = Bj(e.level);
+			return me`<p>
+              <span class="key" style="background:${n}"></span><b>${t}:</b> ${e.coast ?? "as drawn on the map"}
+              ${e.undrawn ? me`<strong>Not all of it could be drawn.</strong>` : j}
+            </p>`;
+		})}
+          ${a.length ? me`<p class="mute">BOM shades the land only. The sea beside a zone isn’t clear of it.</p>` : j}
+          <p>
+            ${t.next_issue ? `${t.next_issue.replace(/\.?$/, ".")} ` : ""}<a
+              href=${t.url}
+              target="_blank"
+              rel="noreferrer"
+              >Open BOM’s track map</a
+            >, which can show positions that aren’t here, such as where it crosses the coast.
+          </p>
+          <p class="mute">© Commonwealth of Australia, Bureau of Meteorology</p>
+        </div>
+      </div>
+    `;
+	}
 	_onMapClick(e) {
 		let t = this._map;
 		if (!t) return;
@@ -39816,7 +40494,12 @@ var jM = class extends je {
 		};
 		i("mm-pop-pos", QA(n));
 		let a = this._referenceItem();
-		a?.pos && i("mm-pop-note", `${ej(WA(a.pos, n))} · ${$A(GA(a.pos, n))} from ${a.name}`), this._popup = new kA({ maxWidth: "260px" }).setLngLat(e.lngLat).setDOMContent(r).addTo(t);
+		a?.pos && i("mm-pop-note", `${ej(WA(a.pos, n))} · ${$A(GA(a.pos, n))} from ${a.name}`);
+		for (let { level: t, track: n } of this._cycloneLayer?.areasAt(e.point) ?? []) {
+			let e = this._currentCyclones().find((e) => e.id === n), { name: r, color: a } = Bj(t), o = i("mm-pop-feature", "");
+			i("mm-pop-key", r, o).style.setProperty("--mm-color", a), i("", e?.name ?? "Tropical system", o), e?.issued && i("mm-pop-note", `Issued ${this._cycloneTime(e.issued)}`, o);
+		}
+		this._popup = new kA({ maxWidth: "260px" }).setLngLat(e.lngLat).setDOMContent(r).addTo(t);
 		let o = this._overlays.filter((e) => e.visible && e.cfg.type === "wms" && e.cfg.info_properties);
 		if (!o.length) return;
 		let s = new AbortController();
@@ -39824,7 +40507,7 @@ var jM = class extends je {
 		let [c, l] = BA(n.lon, n.lat), u = HA(t.getZoom());
 		for (let e of o) {
 			let t = i("mm-pop-feature", "");
-			i("mm-pop-note", "Looking up…", t), Bj(e.cfg, c, l, u, s.signal).then((e) => {
+			i("mm-pop-note", "Looking up…", t), TM(e.cfg, c, l, u, s.signal).then((e) => {
 				t.replaceChildren(), e.length ? e.forEach((e, n) => {
 					let r = n === 0 ? t : i("mm-pop-feature", "");
 					for (let t of e) i("", t, r);
@@ -39835,13 +40518,13 @@ var jM = class extends je {
 		}
 	}
 };
-customElements.get("marine-map-card") || customElements.define("marine-map-card", jM);
-var MM = window;
-MM.customCards = MM.customCards ?? [], MM.customCards.some((e) => e.type === "marine-map-card") || MM.customCards.push({
+customElements.get("marine-map-card") || customElements.define("marine-map-card", vN);
+var yN = window;
+yN.customCards = yN.customCards ?? [], yN.customCards.some((e) => e.type === "marine-map-card") || yN.customCards.push({
 	type: "marine-map-card",
 	name: "Marine Map",
 	description: "Marine charts with vessel positions, follow mode, heading-up and tracks.",
 	preview: !1,
 	documentationURL: "https://github.com/maeneak/marine-maps-ha"
 });
-export { jM as MarineMapCard };
+export { vN as MarineMapCard };

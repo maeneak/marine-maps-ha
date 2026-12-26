@@ -27,6 +27,20 @@ import {
   validPosition,
   type LatLon,
 } from './geo';
+import { CycloneFeed } from './cyclone-feed';
+import { CYCLONES_BOTTOM, CycloneLayer, areaKey } from './cyclone-layer';
+import {
+  categoryText,
+  currentTracks,
+  formatWhen,
+  nextExpiry,
+  nextIssueShort,
+  placedPositions,
+  trackBounds,
+  undrawnText,
+  type CycloneTrack,
+  type PlacedPosition,
+} from './cyclones';
 import { stubEntity } from './follow';
 import {
   capTrack,
@@ -82,6 +96,9 @@ const MAX_ZOOM = 19;
 const FALLBACK_CENTER: [number, number] = [-25, 134];
 const TRACKS = 'mm-tracks';
 const TRACKS_CASING = 'mm-tracks-casing';
+const BOM_CREDIT = 'Cyclone tracks © Bureau of Meteorology';
+/** Longest wait a browser timer can hold. */
+const MAX_TIMEOUT = 2 ** 31 - 1;
 
 interface Spec {
   index: number;
@@ -178,6 +195,7 @@ export class MarineMapCard extends LitElement {
     _layersOpen: { state: true },
     _layerState: { state: true },
     _error: { state: true },
+    _cyclone: { state: true },
   };
 
   static styles = [unsafeCSS(maplibreCss), cardStyles];
@@ -192,6 +210,8 @@ export class MarineMapCard extends LitElement {
   /** Bumped whenever a layer is switched, to re-render the layer menu and attribution. */
   declare _layerState: number;
   declare _error?: string;
+  /** The system, and which of its positions, that the panel describes. */
+  declare _cyclone: { id: string; t?: string } | null;
 
   private _hass?: HomeAssistant;
   private _configJson = '';
@@ -216,6 +236,10 @@ export class MarineMapCard extends LitElement {
   private _resumeTimer?: number;
   private _popup?: Popup;
   private _infoAbort?: AbortController;
+  private readonly _cycloneFeed = new CycloneFeed(() => this._cyclonesChanged());
+  private _cycloneLayer?: CycloneLayer;
+  private _cyclonesOn = true;
+  private _expiryTimer?: number;
 
   constructor() {
     super();
@@ -225,6 +249,7 @@ export class MarineMapCard extends LitElement {
     this._busy = false;
     this._layersOpen = false;
     this._layerState = 0;
+    this._cyclone = null;
   }
 
   static getConfigElement(): HTMLElement {
@@ -269,6 +294,7 @@ export class MarineMapCard extends LitElement {
     this._selected = this._follow;
     this._headingUp = config.orientation === 'heading';
     this._tracksOn = true;
+    this._cyclonesOn = true;
     this._hiddenGroups.clear();
     if (this._ready) this._rebuild();
   }
@@ -345,10 +371,11 @@ export class MarineMapCard extends LitElement {
                   ${this._button('Layers', ICON_LAYERS, () => (this._layersOpen = !this._layersOpen), this._layersOpen)}
                 </div>
               </div>`}
+          ${this._renderCyclones()}
           ${this._layersOpen ? this._renderLayers() : nothing}
           ${this._busy ? html`<div class="loading">Loading chart…</div>` : nothing}
           <div class="attrib" title=${this._attribution()}>${this._attribution()}</div>
-          ${this._renderInfo()}
+          ${this._renderCycloneInfo() ?? this._renderInfo()}
         </div>
       </ha-card>
     `;
@@ -378,6 +405,7 @@ export class MarineMapCard extends LitElement {
     const texts = [...this._bases, ...this._overlays]
       .filter((l) => l.visible && l.cfg.attribution)
       .map((l) => l.cfg.attribution!);
+    if (this._cyclonesOn && this._currentCyclones().length) texts.push(BOM_CREDIT);
     return [...new Set(texts)].join(' · ');
   }
 
@@ -413,6 +441,18 @@ export class MarineMapCard extends LitElement {
           />
           Tracks
         </label>
+        ${this._cycloneFeed.state.data?.followed
+          ? html`<label>
+              <input
+                type="checkbox"
+                .checked=${this._cyclonesOn}
+                @change=${(ev: Event) => this._setCyclones((ev.target as HTMLInputElement).checked)}
+              />
+              Tropical cyclones${this._cycloneFeed.state.data.complete && !this._currentCyclones().length
+                ? ' (none now)'
+                : ''}
+            </label>`
+          : nothing}
         ${groups.map(
           (s) => html`<label>
             <input
@@ -574,6 +614,9 @@ export class MarineMapCard extends LitElement {
     window.clearTimeout(this._resumeTimer);
     window.clearTimeout(this._historyTimer);
     this._historyTimer = undefined;
+    window.clearTimeout(this._expiryTimer);
+    this._cycloneFeed.stop();
+    this._cycloneLayer = undefined;
     this._infoAbort?.abort();
     for (const item of this._items.values()) this._destroyItem(item);
     this._items.clear();
@@ -603,6 +646,8 @@ export class MarineMapCard extends LitElement {
     this._itemsDirty = true;
     this._popup?.remove();
 
+    this._cycloneLayer?.remove();
+    this._cycloneLayer = undefined;
     for (const layer of [...this._bases, ...this._overlays]) layer.remove();
     for (const id of [TRACKS, TRACKS_CASING]) if (map.getLayer(id)) map.removeLayer(id);
     if (map.getSource(TRACKS)) map.removeSource(TRACKS);
@@ -628,6 +673,20 @@ export class MarineMapCard extends LitElement {
       paint: { 'line-color': ['get', 'color'], 'line-width': width, 'line-opacity': 0.9 },
     });
 
+    // Cyclones sit between the charts and the vessels' tracks.
+    if (cfg.cyclones === false) {
+      this._cycloneFeed.stop();
+    } else {
+      this._cycloneLayer = new CycloneLayer(map, {
+        before: TRACKS_CASING,
+        label: (p) => formatWhen(p.t, this._hass, { weekday: 'short', hour: 'numeric', minute: '2-digit' }),
+        onSelect: (track, position) => this._showCyclone(track, position),
+      });
+      this._cycloneLayer.add();
+      this._cyclonesChanged();
+    }
+    const chartsBelow = this._cycloneLayer ? CYCLONES_BOTTOM : TRACKS_CASING;
+
     // Base maps: one visible at a time.
     const baseCfgs = (cfg.base_layers ?? DEFAULT_BASE_LAYERS).map(resolveLayer);
     let initial: LayerConfig | undefined = baseCfgs[0];
@@ -649,7 +708,7 @@ export class MarineMapCard extends LitElement {
         visible,
         before: () => {
           const next = order.slice(order.findIndex((l) => l.id === id) + 1).find((l) => map.getLayer(l.id));
-          return next?.id ?? TRACKS_CASING;
+          return next?.id ?? chartsBelow;
         },
         displayParams: () => encDisplayParams(cfg.chart_options ?? {}, this._darkMode),
       };
@@ -764,6 +823,7 @@ export class MarineMapCard extends LitElement {
   private _sync(force = false): void {
     const hass = this._hass;
     if (!hass || !this._map || !this._ready || !this._config) return;
+    if (this._cycloneLayer) this._cycloneFeed.start(hass);
     const hasWildcards = this._specs.some((s) => s.wildcard);
     if (this._itemsDirty || (hasWildcards && Date.now() - this._lastResolve > 5000)) this._resolveItems();
 
@@ -886,13 +946,13 @@ export class MarineMapCard extends LitElement {
       el.addEventListener('click', (ev) => {
         // Keep the tap from also reaching the chart underneath.
         ev.stopPropagation();
-        this._selected = item.key;
+        this._select(item);
       });
       el.addEventListener('keydown', (ev) => {
         if (ev.key !== 'Enter' && ev.key !== ' ') return;
         ev.preventDefault();
         ev.stopPropagation();
-        this._selected = item.key;
+        this._select(item);
       });
       item.el = el;
       item.shape = undefined;
@@ -917,6 +977,11 @@ export class MarineMapCard extends LitElement {
     const label = el.querySelector<HTMLElement>('.mm-label');
     if (label && label.textContent !== item.name) label.textContent = item.name;
     if (el.getAttribute('aria-label') !== item.name) el.setAttribute('aria-label', item.name);
+  }
+
+  private _select(item: Item): void {
+    this._cyclone = null;
+    this._selected = item.key;
   }
 
   private _onRotate(): void {
@@ -1161,6 +1226,165 @@ export class MarineMapCard extends LitElement {
     );
   }
 
+  // ---------------------------------------------------------------- cyclones
+
+  /** The systems to show: read, and not expired. */
+  private _currentCyclones(): CycloneTrack[] {
+    return this._cycloneLayer ? currentTracks(this._cycloneFeed.state.data?.tracks ?? [], Date.now()) : [];
+  }
+
+  private _setCyclones(visible: boolean): void {
+    this._cyclonesOn = visible;
+    this._cyclonesChanged();
+  }
+
+  /** Draw what the feed has now, and again when a track expires. */
+  private _cyclonesChanged(): void {
+    const tracks = this._currentCyclones();
+    this._cycloneLayer?.show(this._cyclonesOn ? tracks : []);
+    window.clearTimeout(this._expiryTimer);
+    const expiry = nextExpiry(tracks, Date.now());
+    if (expiry !== undefined) {
+      this._expiryTimer = window.setTimeout(
+        () => this._cyclonesChanged(),
+        Math.min(MAX_TIMEOUT, expiry - Date.now() + 1000),
+      );
+    }
+    this._layerState++;
+  }
+
+  /** A line over the map for each system, which is often out of view, and for anything not known. */
+  private _renderCyclones(): TemplateResult | typeof nothing {
+    void this._layerState;
+    const { data, unreadable } = this._cycloneFeed.state;
+    if (!this._cycloneLayer || !this._cyclonesOn) return nothing;
+    if (unreadable) {
+      return html`<div class="cyclones">
+        <div class="cyclone-note">Cyclone data can’t be read. Update this card.</div>
+      </div>`;
+    }
+    if (!data?.followed) return nothing;
+    const tracks = this._currentCyclones();
+    if (data.complete && !tracks.length) return nothing;
+    return html`
+      <div class="cyclones">
+        ${tracks.map((track) => {
+          const next = nextIssueShort(track.next_issue);
+          const undrawn = undrawnText(track);
+          return html`<button class="cyclone" title="Show on the map" @click=${() => this._goToCyclone(track)}>
+            <b>${track.name ?? 'Tropical system'}</b>
+            <span>${track.issued ? `Issued ${this._cycloneTime(track.issued)}` : 'Issue time not known'}</span>
+            ${next ? html`<span>Next by ${next}</span>` : nothing}
+            ${undrawn ? html`<span class="warn">${undrawn}</span>` : nothing}
+          </button>`;
+        })}
+        ${data.complete
+          ? nothing
+          : html`<div class="cyclone-note">
+              ${tracks.length
+                ? 'There may be more cyclone warnings than shown'
+                : 'Cyclone warnings couldn’t be checked'}
+            </div>`}
+      </div>
+    `;
+  }
+
+  private _cycloneTime(when: string): string {
+    return formatWhen(when, this._hass, { weekday: 'short', hour: 'numeric', minute: '2-digit' });
+  }
+
+  /** Show a system whole, clear of its details panel. */
+  private async _goToCyclone(track: CycloneTrack): Promise<void> {
+    this._showCyclone(track, placedPositions(track)[0]);
+    await this.updateComplete;
+    const map = this._map;
+    const bounds = trackBounds(track);
+    if (!map || !bounds) return;
+    this._setFollow(null);
+    const height = map.getCanvas().clientHeight;
+    const panel = this.renderRoot.querySelector<HTMLElement>('.info')?.offsetHeight ?? 0;
+    map.fitBounds(bounds, {
+      padding: { top: 50, left: 50, right: 50, bottom: Math.min(panel + 50, height - 120) },
+      bearing: map.getBearing(),
+    });
+  }
+
+  private _showCyclone(track: CycloneTrack, position?: PlacedPosition): void {
+    this._popup?.remove();
+    this._cyclone = { id: track.id, t: position?.t };
+  }
+
+  /** Everything BOM says about the chosen system, at one of its positions. */
+  private _renderCycloneInfo(): TemplateResult | undefined {
+    void this._layerState;
+    const chosen = this._cyclonesOn ? this._cyclone : null;
+    const track = chosen && this._currentCyclones().find((t) => t.id === chosen.id);
+    if (!chosen || !track) return undefined;
+    const placed = placedPositions(track);
+    // A new issue has other times: go back to where BOM last found it.
+    const position = placed.find((p) => p.t === chosen.t) ?? placed[0];
+
+    const fields: [string, string][] = [];
+    if (position) {
+      const here = { lat: position.lat, lon: position.lon };
+      const when = formatWhen(position.t, this._hass, {
+        weekday: 'short',
+        day: 'numeric',
+        month: 'short',
+        hour: 'numeric',
+        minute: '2-digit',
+        timeZoneName: 'short',
+      });
+      fields.push([position === placed[0] ? 'Found' : 'Forecast for', when]);
+      fields.push(['Strength', categoryText(position.category)]);
+      fields.push(['Position', formatPosition(here)]);
+      if (position.uncertainty_km) fields.push(['Within', formatDistance(position.uncertainty_km * 1000)]);
+      const ref = this._referenceItem();
+      if (ref?.pos) {
+        const range = `${formatDistance(distanceM(ref.pos, here))} · ${formatBearing(bearingDeg(ref.pos, here))}`;
+        fields.push([`From ${ref.name}`, range]);
+      }
+      if (position === placed[0] && track.movement) fields.push(['Moving', track.movement]);
+    }
+    fields.push(['Issued', track.issued ? this._cycloneTime(track.issued) : 'Not known']);
+    const zones = track.areas.filter((a) => a.level !== 'likely_track');
+    return html`
+      <div class="info cyclone-panel">
+        <div class="info-head">
+          <span class="info-name">${track.name ?? 'Tropical system'}</span>
+          ${this._button('Close', ICON_CLOSE, () => (this._cyclone = null))}
+        </div>
+        <div class="cyclone-info">
+          ${track.headline ? html`<p>${track.headline}</p>` : nothing}
+          <div class="info-grid">
+            ${fields.map(
+              ([k, v]) => html`<div class="field"><span class="k">${k}</span><span class="v">${v}</span></div>`,
+            )}
+          </div>
+          ${zones.map((area) => {
+            const { name, color } = areaKey(area.level);
+            return html`<p>
+              <span class="key" style="background:${color}"></span><b>${name}:</b> ${area.coast ?? 'as drawn on the map'}
+              ${area.undrawn ? html`<strong>Not all of it could be drawn.</strong>` : nothing}
+            </p>`;
+          })}
+          ${zones.length
+            ? html`<p class="mute">BOM shades the land only. The sea beside a zone isn’t clear of it.</p>`
+            : nothing}
+          <p>
+            ${track.next_issue ? `${track.next_issue.replace(/\.?$/, '.')} ` : ''}<a
+              href=${track.url}
+              target="_blank"
+              rel="noreferrer"
+              >Open BOM’s track map</a
+            >, which can show positions that aren’t here, such as where it crosses the coast.
+          </p>
+          <p class="mute">© Commonwealth of Australia, Bureau of Meteorology</p>
+        </div>
+      </div>
+    `;
+  }
+
   // ------------------------------------------------------------ tap on chart
 
   private _onMapClick(ev: MapMouseEvent): void {
@@ -1190,6 +1414,15 @@ export class MarineMapCard extends LitElement {
         'mm-pop-note',
         `${formatDistance(distanceM(ref.pos, here))} · ${formatBearing(bearingDeg(ref.pos, here))} from ${ref.name}`,
       );
+    }
+    for (const { level, track } of this._cycloneLayer?.areasAt(ev.point) ?? []) {
+      const system = this._currentCyclones().find((t) => t.id === track);
+      const { name, color } = areaKey(level);
+      const section = add('mm-pop-feature', '');
+      const title = add('mm-pop-key', name, section);
+      title.style.setProperty('--mm-color', color);
+      add('', system?.name ?? 'Tropical system', section);
+      if (system?.issued) add('mm-pop-note', `Issued ${this._cycloneTime(system.issued)}`, section);
     }
     this._popup = new Popup({ maxWidth: '260px' }).setLngLat(ev.lngLat).setDOMContent(box).addTo(map);
 
